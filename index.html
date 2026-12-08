@@ -220,6 +220,21 @@ body.light{--m-inv:#2a78d6;--m-track:rgba(42,120,214,.16)}
 .pfwrap svg{width:100%;height:auto;display:block}
 .pfbtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .pfbtns .linkbtn{margin:0;padding:10px 4px;font-size:13px}
+.pfbtns2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pfrow{flex-wrap:wrap;row-gap:0}
+.pfrow .pfpl{flex:0 0 100%;order:9;font-size:12px;font-weight:600;color:var(--sub);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pftot{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:10px 2px 6px;margin-top:2px;border-top:1px solid var(--line);font-size:13px;font-weight:600}
+.pftot b{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sh3{font-size:15px;font-weight:800;color:var(--txt);margin:18px 0 10px;padding-top:16px;border-top:1px solid var(--line)}
+.simbox:empty,#coinPL:empty,#coinPlan:empty,#coinFx:empty{display:none}
+.simgrid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;font-size:13px;background:var(--card2);border-radius:12px;padding:12px}
+.simgrid span{color:var(--sub);font-weight:600;white-space:nowrap}
+.simgrid b{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.simgrid i{font-style:normal;color:var(--sub);font-weight:400}
+.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pick button{padding:12px 6px;border:1px solid var(--line2);border-radius:12px;font-weight:700;font-size:14px}
+.pick button:active{background:var(--hov)}
+.pick .wide{grid-column:1/-1}
 .pford{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
 .pford span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700}
 .pford button{width:40px;height:34px;flex:none;border:1px solid var(--line2);border-radius:10px;color:var(--sub);font-size:15px;font-weight:700}
@@ -457,7 +472,7 @@ function parseCSVImport(text){
   const MAX_ROWS=50000, SECTIONS={"年次手入力":"yearly","損益明細":"tx","経費明細":"exp","カテゴリ設定":"cats","設定":"settings","円転明細":"conv","資産":"pf","資産（手入力）":"pfx","現物計画":"plan"};
   let section=null,headers=null,truncated=false;
   const txs=[],exps=[],convs=[],cats={},yearly={},settings={},meta={version:0},seen=new Set();
-  let pf=null,plan=null,pfx=null,pfSty=null;
+  let pf=null,plan=null,pfx=null,pfSty=null,pfCost=null;
   const goodRate=s=>{const r=safeParseFloat(s);return (r>=50&&r<=300)?r:null;};
   const idOf=s=>{let id=(typeof s==="string"&&/^[\w-]{1,40}$/.test(s))?s:"";if(!id||seen.has(id))id=uid();seen.add(id);return id;};
   const status=(s,rate)=>(s==="ok"||s==="na"||s==="pending")?s:(rate?"ok":"na");
@@ -474,7 +489,8 @@ function parseCSVImport(text){
     if(section==="settings"){if(o.key)settings[o.key]=o.value;continue;}
     if(section==="pf"){
       if(Object.prototype.hasOwnProperty.call(pf,o.asset)){pf[o.asset]=Math.max(0,safeParseFloat(o.quantity)||0);
-        if("color" in o||"order" in o)(pfSty||(pfSty=[])).push({key:o.asset,color:o.color,order:o.order});}
+        if("color" in o||"order" in o)(pfSty||(pfSty=[])).push({key:o.asset,color:o.color,order:o.order});
+        if("avg_usd" in o||"invested" in o){pfCost=pfCost||{};pfCost[o.asset]={avg:safeParseFloat(o.avg_usd)||0,inv:safeParseFloat(o.invested)||0,iCur:o.invested_currency};}}
       continue;
     }
     if(section==="pfx"){
@@ -484,7 +500,8 @@ function parseCSVImport(text){
     }
     if(section==="plan"){
       if(PLAN_COINS.includes(o.asset)&&(o.currency==="JPY"||o.currency==="USDC")&&!plan.some(x=>x.sym===o.asset))
-      {const x={sym:o.asset,cur:o.currency,invested:Math.max(0,safeParseFloat(o.invested)||0),lot:Math.max(0,safeParseFloat(o.lot)||0),iCur:planCur({cur:o.currency,iCur:o.invested_currency},"iCur")};
+      {const x={sym:o.asset,cur:o.currency,lot:Math.max(0,safeParseFloat(o.lot)||0)};
+        if(String(o.invested==null?"":o.invested).trim()!==""){x.invested=Math.max(0,safeParseFloat(o.invested)||0);x.iCur=planCur({cur:o.currency,iCur:o.invested_currency},"iCur");}
         if(String(o.remaining==null?"":o.remaining).trim()!==""){x.rem=Math.max(0,safeParseFloat(o.remaining)||0);x.rCur=planCur({cur:o.currency,rCur:o.remaining_currency},"rCur");}
         else{x.budget=Math.max(0,safeParseFloat(o.budget)||0);x.bCur=planCur({cur:o.currency,bCur:o.budget_currency},"bCur");}
         plan.push(planMigrate(x));}
@@ -526,18 +543,18 @@ function parseCSVImport(text){
     pfSty.forEach(z=>{if(isHex(z.color))colors[z.key]=z.color;const n=String(z.order==null?"":z.order).trim();if(n!==""&&isFinite(+n))ord.push([+n,z.key]);});
     pfStyle=pfStyleClean({order:ord.sort((a,b)=>a[0]-b[0]).map(z=>z[1]),colors});
   }
-  return {txs,exps,convs,cats,yearly,settings,meta,truncated,pf,plan,pfx:pfx&&pfxClean(pfx),pfStyle};
+  return {txs,exps,convs,cats,yearly,settings,meta,truncated,pf,plan,pfx:pfx&&pfxClean(pfx),pfStyle,pfCost:pfCost&&pfCostClean(pfCost)};
 }
 
 /* ============================================================
    状態
 ============================================================ */
 const LSK={dark:"cl_dark",taxrate:"cl_taxrate",txs:"cl_txs",exps:"cl_exps",convs:"cl_convs",
-  txcats:"cl_txcats",txdetails:"cl_txdetails",expcats:"cl_expcats",expprojs:"cl_expprojs",yearly:"cl_yearly",pf:"cl_pf",pfx:"cl_pfx",pfstyle:"cl_pfstyle",pfhide:"cl_pfhide",plan:"cl_plan"};
+  txcats:"cl_txcats",txdetails:"cl_txdetails",expcats:"cl_expcats",expprojs:"cl_expprojs",yearly:"cl_yearly",pf:"cl_pf",pfx:"cl_pfx",pfstyle:"cl_pfstyle",pfhide:"cl_pfhide",pfcost:"cl_pfcost",plan:"cl_plan"};
 const DEF_TX_CATS=["perp","現物","エアドロ"], DEF_TX_DETAILS=["Hyperliquid","Lighter","Binance"];
 const DEF_EXP_CATS=["エアドロ","ガス","両建て"], DEF_EXP_PROJS=["Hyperliquid","Lighter"];
 
-let DB={dark:true,taxRate:30,txs:[],exps:[],convs:[],txCats:DEF_TX_CATS.slice(),txDetails:DEF_TX_DETAILS.slice(),expCats:DEF_EXP_CATS.slice(),expProjs:DEF_EXP_PROJS.slice(),yearly:{},pf:pfDefault(),pfx:[],pfStyle:{order:null,colors:{}},pfHide:false,plan:[]};
+let DB={dark:true,taxRate:30,txs:[],exps:[],convs:[],txCats:DEF_TX_CATS.slice(),txDetails:DEF_TX_DETAILS.slice(),expCats:DEF_EXP_CATS.slice(),expProjs:DEF_EXP_PROJS.slice(),yearly:{},pf:pfDefault(),pfx:[],pfStyle:{order:null,colors:{}},pfHide:false,pfCost:{},plan:[]};
 let saveError=false;
 function lget(k,def){try{const s=localStorage.getItem(k);return s?JSON.parse(s):def;}catch(e){return def;}}
 function loadDB(){
@@ -552,7 +569,9 @@ function loadDB(){
   DB.pfx=pfxClean(lget(LSK.pfx,[]));
   DB.pfStyle=pfStyleClean(lget(LSK.pfstyle,null)); pfStylePrune();
   DB.pfHide=lget(LSK.pfhide,false)===true;
+  DB.pfCost=pfCostClean(lget(LSK.pfcost,null));
   const pl=lget(LSK.plan,[]); DB.plan=Array.isArray(pl)?pl.filter(x=>x&&PLAN_COINS.includes(x.sym)).map(planMigrate):[];
+  planMoveInvested();
 }
 function saveDB(){
   try{
@@ -570,6 +589,7 @@ function saveDB(){
     localStorage.setItem(LSK.pfx,JSON.stringify(DB.pfx));
     localStorage.setItem(LSK.pfstyle,JSON.stringify(DB.pfStyle));
     localStorage.setItem(LSK.pfhide,JSON.stringify(!!DB.pfHide));
+    localStorage.setItem(LSK.pfcost,JSON.stringify(DB.pfCost));
     localStorage.setItem(LSK.plan,JSON.stringify(DB.plan));
     saveError=false;
   }catch(e){
@@ -704,7 +724,7 @@ function setDispCur(c){UI.dispCur=c;UI.chartSel=-1;UI.yearChartSel=-1;render();}
 
 function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("on");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("on"),2200);}
 function openSheet(html){document.getElementById("sheet").innerHTML=html;document.getElementById("mask").classList.add("on");document.getElementById("sheet").classList.add("on");}
-function closeSheet(){document.getElementById("mask").classList.remove("on");document.getElementById("sheet").classList.remove("on");UI.eTx=UI.eExp=UI.eConv=null;UI.editYear=null;UI.pendingRestore=null;UI.editPf=null;UI.editPfx=null;UI.editStyle=null;UI.editPlan=null;}
+function closeSheet(){document.getElementById("mask").classList.remove("on");document.getElementById("sheet").classList.remove("on");UI.eTx=UI.eExp=UI.eConv=null;UI.editYear=null;UI.pendingRestore=null;UI.editPf=null;UI.editPfx=null;UI.editStyle=null;UI.editPlan=null;UI.editCoin=null;UI.editAsset=null;}
 
 /* ============================================================
    チップ (カテゴリ/詳細/プロジェクト) 共通処理
@@ -1051,11 +1071,13 @@ function exportCSV(){
     if(yk.length)L.push(["## 年次手入力"],["year","pl_jpy","exp_jpy","taxable_jpy","usd_jpy_rate","rate_source"],
       ...yk.map(k=>{const m=DB.yearly[k];return [k,+m.pl||0,+m.exp||0,m.taxable==null?"":m.taxable,isValidRate(m.rate)?m.rate:"",csvQ(m.rateSrc||"")];}),[""]);
     const ordK=DB.pfStyle.order?pfOrderKeys():null, ordOf=k=>ordK?ordK.indexOf(k):"", colOf=k=>DB.pfStyle.colors[k]||"";
-    L.push(["## 資産"],["asset","quantity","color","order"],...PF_ASSETS.map(a=>[a.k,+DB.pf[a.k]||0,colOf(a.k),ordOf(a.k)]),[""]);
+    const costOf=k=>PLAN_COINS.includes(k)&&DB.pfCost[k]?DB.pfCost[k]:null;
+    L.push(["## 資産"],["asset","quantity","color","order","avg_usd","invested","invested_currency"],
+      ...PF_ASSETS.map(a=>{const c=costOf(a.k);return [a.k,+DB.pf[a.k]||0,colOf(a.k),ordOf(a.k),c&&c.avg?c.avg:"",c&&c.inv?c.inv:"",c?c.iCur:""];}),[""]);
     L.push(["## 資産（手入力）"],["name","amount","currency","color","order","color_slot"],...pfxList().map(x=>[csvQ(x.name),+x.amount||0,x.cur,colOf("x"+x.id),ordOf("x"+x.id),x.slot]),[""]);
-    L.push(["## 現物計画"],["asset","currency","remaining","invested","lot","remaining_currency","invested_currency","budget","budget_currency"],
+    L.push(["## 現物計画"],["asset","currency","remaining","lot","remaining_currency","budget","budget_currency","invested","invested_currency"],
       ...PLAN_COINS.map(k=>DB.plan.find(x=>x.sym===k)).filter(Boolean).map(x=>{const m=planMigrate(x),legacy=m.rem==null;
-        return [m.sym,m.cur,legacy?"":m.rem,+m.invested||0,+m.lot||0,legacy?"":m.rCur,m.iCur,legacy?m.budget:"",legacy?m.bCur:""];}),[""]);
+        return [m.sym,m.cur,legacy?"":m.rem,+m.lot||0,legacy?"":m.rCur,legacy?m.budget:"",legacy?m.bCur:"",legacy&&m.invested!=null?m.invested:"",legacy&&m.invested!=null?m.iCur:""];}),[""]);
     L.push(["## 円転明細"],["date","amount_usdc","usd_jpy_rate","memo","id"],
       ...byDate(DB.convs).map(c=>[c.created_at,c.amount_usdc,c.usd_jpy_rate,csvQ(c.memo||""),c.id]),[""]);
     L.push(["## 損益明細"],["date","category","detail","profit_usd","loss_usd","profit_jpy","loss_jpy","usd_jpy_rate","rate_source","memo","currency_type","rate_status","id"],
@@ -1120,7 +1142,7 @@ function doRestore(){
   const r=UI.pendingRestore; if(!r)return;
   DB.txs=r.txs.slice().reverse(); DB.exps=r.exps.slice().reverse(); DB.convs=r.convs.slice().reverse();
   DB.yearly=r.yearly;
-  if(r.pf)DB.pf=r.pf; if(r.pfx)DB.pfx=r.pfx; if(r.pfStyle)DB.pfStyle=r.pfStyle; if(r.plan)DB.plan=r.plan; pfStylePrune();
+  if(r.pf)DB.pf=r.pf; if(r.pfx)DB.pfx=r.pfx; if(r.pfStyle)DB.pfStyle=r.pfStyle; if(r.pfCost)DB.pfCost=r.pfCost; if(r.plan){DB.plan=r.plan;planMoveInvested();} pfStylePrune();
   if(r.cats.tx_cats)DB.txCats=r.cats.tx_cats; if(r.cats.tx_details)DB.txDetails=r.cats.tx_details;
   if(r.cats.exp_cats)DB.expCats=r.cats.exp_cats; if(r.cats.exp_projs)DB.expProjs=r.cats.exp_projs;
   const tr=parseFloat(r.settings.tax_rate); if(tr>0&&tr<=100)DB.taxRate=tr;
@@ -1131,7 +1153,7 @@ function doRestore(){
   backfillRates(); backfillYearRates();
   setTimeout(()=>{UI.importMsg=null;render();},5000);
 }
-function handleDeleteAll(){DB.txs=[];DB.exps=[];DB.convs=[];DB.yearly={};DB.pf=pfDefault();DB.pfx=[];DB.pfStyle={order:null,colors:{}};DB.plan=[];UI.pfSel=null;UI.confirmDelete=false;saveDB();render();toast("削除しました");}
+function handleDeleteAll(){DB.txs=[];DB.exps=[];DB.convs=[];DB.yearly={};DB.pf=pfDefault();DB.pfx=[];DB.pfStyle={order:null,colors:{}};DB.pfCost={};DB.plan=[];UI.pfSel=null;UI.confirmDelete=false;saveDB();render();toast("削除しました");}
 function toggleDark(){DB.dark=!DB.dark;saveDB();applyTheme();render();}
 function applyTheme(){document.body.classList.toggle("light",!DB.dark);const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",DB.dark?"#030712":"#f3f4f6");}
 
@@ -1142,7 +1164,7 @@ const SEC_CHECKS=[
  {id:"memo",icon:"📝",title:"iPhoneのメモ・写真・連絡先は読めない",verdict:"✅ 完全に遮断済み",detail:"Webアプリは iOS の WebKit サンドボックス内で動作します。カメラ・連絡先・写真・メモ等の API をこのアプリは一切呼び出していません。",code:"// 使用しているAPI（全リスト）\nlocalStorage, fetch('open.er-api.com'), fetch('api.frankfurter.dev'),\nfetch('api.coingecko.com'), URL.createObjectURL, FileReader\n\n// 以下は存在しない\nnavigator.contacts  // 連絡先 → 0件\nnavigator.camera    // カメラ  → 0件\nnavigator.geolocation // 位置情報 → 0件"},
  {id:"virus",icon:"🦠",title:"ウイルス・マルウェアの侵入はないか",verdict:"✅ 侵入経路なし",detail:"eval・new Function はコード全体で0件。外部のスクリプト（CDN等）は一切読み込みません。CSP で通信先を為替APIの2つと価格API（CoinGecko）に限定しているため、万一不正なコードが紛れ込んでも他のサーバーへデータを送れません。",code:"default-src 'none'  // 原則すべてブロック\nconnect-src open.er-api.com api.frankfurter.dev\n            api.coingecko.com\n// 通信できるのは為替と価格のAPIだけ\n\neval → 0件\n外部スクリプト → 0件"},
  {id:"api",icon:"🌐",title:"為替・価格APIは安全か・個人情報を送っていないか",verdict:"✅ GETのみ。個人情報送信なし",detail:"外部通信は為替レートと仮想通貨の価格の取得のみ（当日: open.er-api.com／過去の日付: api.frankfurter.dev／価格: api.coingecko.com）。GET リクエストに body はなく、保有数量などの個人情報は送りません。50〜300円の範囲外レートは自動排除します。",code:"async function getRate() {\n  const res = await fetch('https://open.er-api.com/v6/latest/USD');\n  const rate = data?.rates?.JPY;\n  if (rate < 50 || rate > 300) return null;\n}"},
- {id:"wallet",icon:"👛",title:"ウォレットを勝手に操作されないか",verdict:"✅ ウォレットAPIが存在しない",detail:"MetaMask・WalletConnect等のウォレット接続APIを一切実装していません。秘密鍵・シードフレーズの入力欄もありません。",code:"// localStorageに保存するキー（全リスト）\ncl_dark, cl_taxrate, cl_txs, cl_exps, cl_convs,\ncl_txcats, cl_txdetails, cl_expcats, cl_expprojs,\ncl_yearly, cl_pf・cl_pfx（保有資産）, cl_pfstyle, cl_pfhide, cl_plan, cl_prices\n// → 秘密鍵・ウォレットアドレスは一切保存しない"},
+ {id:"wallet",icon:"👛",title:"ウォレットを勝手に操作されないか",verdict:"✅ ウォレットAPIが存在しない",detail:"MetaMask・WalletConnect等のウォレット接続APIを一切実装していません。秘密鍵・シードフレーズの入力欄もありません。",code:"// localStorageに保存するキー（全リスト）\ncl_dark, cl_taxrate, cl_txs, cl_exps, cl_convs,\ncl_txcats, cl_txdetails, cl_expcats, cl_expprojs,\ncl_yearly, cl_pf・cl_pfx・cl_pfcost（保有資産・平均取得単価）, cl_pfstyle, cl_pfhide, cl_plan, cl_prices\n// → 秘密鍵・ウォレットアドレスは一切保存しない"},
  {id:"personal",icon:"🪪",title:"個人情報が抜き取られないか",verdict:"✅ 入力欄・送信処理が存在しない",detail:"氏名・住所・電話番号・メールアドレス等の入力欄はありません。入力できるのは金額・日付・カテゴリ・メモのみです。",code:"currency_type / profit / loss / category\nmemo（最大200文字） / created_at（日付）\n// → 氏名・住所・マイナンバー等 → 0件"},
  {id:"payment",icon:"💳",title:"Appleで勝手に課金・決済されないか",verdict:"✅ 課金システムが存在しない",detail:"App Store課金・In-App Purchase・Apple PayのAPIを一切実装していません。",code:"StoreKit       → 0件\nwindow.ApplePay→ 0件\nPaymentRequest → 0件"},
  {id:"password",icon:"🔑",title:"パスワード・Appleアカウントが盗まれないか",verdict:"✅ パスワード取得の手段が存在しない",detail:"iOSのWebKitはキーチェーンへのJSアクセスを完全にブロックしています。パスワード入力欄も存在しません。",code:"type=\"number\"  // 金額入力\ntype=\"date\"    // 日付入力\ntype=\"file\"    // CSVインポート用\n// type=\"password\" → 0件"},
@@ -1448,16 +1470,20 @@ const PF_EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const PF_EYE_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.2 3.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10.4 10.4 0 0 0 5.4-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg>';
 const PF_REFRESH='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>';
 function togglePfHide(){DB.pfHide=!DB.pfHide;saveDB();render();}
+function fmtSignUSD(d){return (d<0?"-":"+")+fmtUSD(Math.abs(d));}
+function fmtPct(r){return (r<0?"-":"+")+Math.abs(r*100).toFixed(1)+"%";}
+function fmtAmt(v,c){return c==="JPY"?fmtJPYFloor(v):"$"+Math.round(v).toLocaleString("en-US");}
 function pfCardHTML(){
-  const cur=UI.dispCur, other=cur==="USD"?"JPY":"USD", P=pfRows(cur), O=pfRows(other), S=P.slices, hide=!!DB.pfHide;
+  const cur=UI.dispCur, other=cur==="USD"?"JPY":"USD", P=pfRows(cur), O=pfRows(other), S=P.slices, hide=!!DB.pfHide, fx=usdJpy();
   const money=(v,c)=>v==null?"—":hide?(c==="USD"?"$":"¥")+"•••••":fmtCur(v,c);
+  const plTxt=d=>hide?(d<0?"-":"+")+"$•••••":fmtSignUSD(d);
   let h='<div class="card"><div class="pfhead"><p class="mid" style="margin:0">資産ポートフォリオ（'+cur+'）</p><div class="pfhb">'+
      '<button type="button" class="pfeye" onclick="togglePfHide()" aria-pressed="'+hide+'" aria-label="'+(hide?"金額を表示":"金額を隠す")+'">'+(hide?PF_EYE_OFF:PF_EYE)+"</button>"+
      '<button type="button" class="pfeye'+(UI.priceBusy?" spin":"")+'" onclick="refreshPrices(true)" aria-label="価格を更新">'+PF_REFRESH+"</button></div></div>"+
      '<p class="hint" style="margin:0 0 4px">価格：CoinGecko ・ '+priceStatus()+(PRICES&&!UI.priceErr&&!UI.priceBusy?"（5分ごとに自動）":"")+"</p>";
   if(UI.pfSel&&!S.some(t=>t.key===UI.pfSel))UI.pfSel=null;
   if(!P.rows.length){
-    h+='<p class="hint" style="margin:6px 0 0">BTC・ETH・HYPE・NEAR・USDCは数量を入れると、今の価格で自動計算します。株や投資信託などは「＋ 銘柄を追加」から金額で入れられます。</p>';
+    h+='<p class="hint" style="margin:6px 0 0">「＋ 新規追加」から持っている銘柄を入れてください。BTC・ETH・HYPE・NEAR・USDCは今の価格で自動計算します。</p>';
   }else{
     const C=2*Math.PI*80, gap=S.length>1?2.6:0, pct=t=>(t.share*100).toFixed(1)+"%";
     let off=0, svg='<svg viewBox="0 0 200 200" role="img" aria-label="資産の割合 '+esc(S.map(t=>t.name+" "+pct(t)).join("、"))+'">';
@@ -1475,73 +1501,192 @@ function pfCardHTML(){
                     :"<small>評価額</small>"+big(money(P.total,cur))+"<i>"+(O.missing?"":money(O.total,other))+"</i>";
     const leg=S.map(t=>'<button type="button" class="pfli'+(UI.pfSel&&UI.pfSel!==t.key?" dim":"")+'" onclick="pfPick(\''+t.key+'\')"><i class="sw" style="background:'+t.c+'"></i><span>'+esc(t.name)+"</span><b>"+pct(t)+"</b></button>").join("");
     h+='<div class="pfchart"><div class="pfleg">'+leg+'</div><div class="pfwrap">'+svg+'<div class="pfcenter">'+center+"</div></div></div>";
+    // 含み損益（平均取得単価を入れた銘柄の合計・ドル）
+    let tc=0,tv=0,any=false;
+    PLAN_COINS.forEach(k=>{const q=+DB.pf[k]||0,c=pfCostOf(k),pu=priceOf(k,"USD");if(q>0&&c.avg>0&&pu!=null){any=true;tc+=q*c.avg;tv+=q*pu;}});
+    if(any){const d=tv-tc;h+='<div class="pftot"><span>含み損益（USD）</span><b class="'+(d<0?"r":"g")+'">'+plTxt(d)+"（"+fmtPct(tc>0?d/tc:0)+"）</b></div>";}
     h+='<div class="ylist">';
     P.rows.forEach(r=>{
       const coin=!r.x&&r.key!=="JPY", usd=coin?priceOf(r.key,"USD"):null, alt=coin?priceOf(r.key,other):null;
-      const sub=r.x?"手入力"+(r.x.cur!==cur?" ・ "+money(r.q,r.x.cur):""):!coin?"現金":(hide?"•••":fmtQty(r.q))+" "+r.name+(alt!=null?" ・ "+money(r.q*alt,other):"");
-      h+='<button type="button" class="yrow'+(UI.pfSel===r.key?" sel":"")+'" onclick="pfPick(\''+r.key+'\')"><span class="yy"><i class="sw" style="background:'+r.c+'"></i>'+esc(r.name)+(usd!=null?'<span class="pfpx">'+fmtUSD(usd)+"</span>":"")+
-         "<small>"+esc(sub)+'</small></span><span class="yv"><b>'+money(r.value,cur)+"</b><small>"+(r.share!=null?(r.share*100).toFixed(1)+"%":"未取得")+'</small></span><span class="ychev"></span></button>';
+      const cash=r.key==="JPY"?(cur==="USD"?r.q:(fx?r.q/fx:null)):null;
+      const sub=r.x?"手入力"+(r.x.cur!==cur?" ・ "+money(r.q,r.x.cur):""):!coin?"現金"+(cash!=null?" ・ "+money(cash,other):""):(hide?"•••":fmtQty(r.q))+" "+r.name+(alt!=null?" ・ "+money(r.q*alt,other):"");
+      const cost=PLAN_COINS.includes(r.key)?pfCostOf(r.key):null;
+      let pl="";
+      if(cost&&cost.avg>0&&usd!=null){const d=r.q*(usd-cost.avg),base=r.q*cost.avg;
+        pl='<span class="pfpl">平均 '+fmtUSD(cost.avg)+' ・ 損益 <span class="'+(d<0?"r":"g")+'">'+plTxt(d)+"（"+fmtPct(base>0?d/base:0)+"）</span></span>";}
+      h+='<button type="button" class="yrow pfrow'+(UI.pfSel===r.key?" sel":"")+'" onclick="openAsset(\''+r.key+'\')" aria-label="'+esc(r.name)+'を編集"><span class="yy"><i class="sw" style="background:'+r.c+'"></i>'+esc(r.name)+(usd!=null?'<span class="pfpx">'+fmtUSD(usd)+"</span>":"")+
+         "<small>"+esc(sub)+'</small></span><span class="yv"><b>'+money(r.value,cur)+"</b><small>"+(r.share!=null?(r.share*100).toFixed(1)+"%":"未取得")+'</small></span><span class="ychev">›</span>'+pl+"</button>";
     });
     h+="</div>";
     if(P.missing)h+='<p class="hint" style="margin-top:6px">価格や為替レートを取得できていない資産は合計に入っていません</p>';
+    h+='<p class="hint" style="margin-top:6px">銘柄をタップ：編集・計画・今買ったら？</p>';
   }
-  h+='<div class="pfbtns"><button type="button" class="linkbtn" onclick="openPfSheet()">'+(P.rows.length?"数量を編集":"数量を入力")+'</button>'+
-     '<button type="button" class="linkbtn" onclick="openPfSheet(true)">＋ 銘柄を追加</button><button type="button" class="linkbtn" onclick="openPfStyle()">並び・色</button></div>';
+  h+='<div class="pfbtns pfbtns2"><button type="button" class="linkbtn" onclick="openAddAsset()">＋ 新規追加</button><button type="button" class="linkbtn" onclick="openPfStyle()">並び・色</button></div>';
   return h+"</div>";
 }
-function openPfSheet(addNew){
-  UI.editPf={}; PF_ASSETS.forEach(a=>{const v=+DB.pf[a.k]||0;UI.editPf[a.k]=v?String(v):"";});
-  UI.editPfx=pfxList().map(x=>({id:x.id,slot:x.slot,name:x.name,amount:x.amount?String(x.amount):"",cur:x.cur}));
-  if(addNew===true&&UI.editPfx.length<PFX_MAX)UI.editPfx.push({id:"",name:"",amount:"",cur:"JPY"});
-  renderPfSheet(addNew===true?UI.editPfx.length-1:-1,false);
-}
-function renderPfSheet(focus,keep){
-  const sh=document.getElementById("sheet"), top=keep&&sh?sh.scrollTop:0;
-  let h='<h2>保有している資産<button onclick="closeSheet()">✕</button></h2>';
-  PF_ASSETS.forEach(a=>{
-    const pr=priceOf(a.k,UI.dispCur);
-    h+='<div class="f"><div class="lbl">'+a.name+(a.k==="JPY"?"（金額・円）":"（数量）")+'</div><input type="number" inputmode="decimal" placeholder="0" value="'+esc(UI.editPf[a.k])+'" oninput="UI.editPf.'+a.k+'=this.value">'+
-       (a.k!=="JPY"&&a.k!=="USDC"&&pr!=null?'<p class="hint" style="margin-top:3px">1 '+a.name+" = "+fmtCur(pr,UI.dispCur)+"</p>":"")+"</div>";
-  });
-  h+='<p class="mid" style="font-size:14px;margin:18px 0 8px">ほかの資産（株・投資信託など）</p>';
-  UI.editPfx.forEach((x,i)=>{
-    h+='<div class="pfx" id="pfx'+i+'"><div class="row2"><div><div class="lbl">名称</div><input type="text" maxlength="20" placeholder="例：オルカン" value="'+esc(x.name)+'" oninput="UI.editPfx['+i+'].name=this.value"></div>'+
-       '<div><div class="lbl">金額（'+(x.cur==="USD"?"USD":"円")+'）</div><input type="number" inputmode="decimal" placeholder="0" value="'+esc(x.amount)+'" oninput="UI.editPfx['+i+'].amount=this.value"></div></div>'+
-       '<div class="pfxbar"><div class="curtoggle">'+[["JPY","円"],["USD","USD"]].map(([v,l])=>'<button type="button" class="'+(x.cur===v?"on":"")+'" onclick="pfxCur('+i+',\''+v+'\')">'+l+"</button>").join("")+
-       '</div><button type="button" class="pfxdel" onclick="pfxDel('+i+')">削除</button></div></div>';
-  });
-  if(UI.editPfx.length<PFX_MAX)h+='<button type="button" class="linkbtn" style="margin:0 0 14px" onclick="pfxAdd()">＋ 銘柄を追加</button>';
-  h+='<p id="pfErr" class="errtext" style="margin:0 0 8px"></p><button class="savebtn" onclick="savePf()">保存する</button>';
+/* 新規追加：まだ持っていない暗号資産・現金か、株・投資信託など */
+function openAddAsset(){
+  const free=PF_ASSETS.filter(a=>!(+DB.pf[a.k]>0));
+  let h='<h2>新規追加<button onclick="closeSheet()">✕</button></h2>';
+  if(free.length)h+='<p class="sh3" style="margin-top:0;padding-top:0;border:0">暗号資産・現金</p><div class="pick">'+free.map(a=>'<button type="button" onclick="openAsset(\''+a.k+'\')">'+a.name+"</button>").join("")+"</div>";
+  h+='<p class="sh3"'+(free.length?"":' style="margin-top:0;padding-top:0;border:0"')+'>その他</p><div class="pick"><button type="button" class="wide" onclick="openCustomSheet(null)">株・投資信託など（金額で入力）</button></div>';
   openSheet(h);
-  try{
-    if(sh)sh.scrollTop=top;
-    const g=focus>=0&&document.getElementById("pfx"+focus);
-    if(g&&g.scrollIntoView){g.scrollIntoView({block:"center"});const inp=g.querySelector&&g.querySelector("input");if(inp)inp.focus();}
-  }catch(e){}
 }
-function pfxAdd(){if(!UI.editPfx||UI.editPfx.length>=PFX_MAX)return;UI.editPfx.push({id:"",name:"",amount:"",cur:"JPY"});renderPfSheet(UI.editPfx.length-1,true);}
-function pfxDel(i){if(!UI.editPfx)return;UI.editPfx.splice(i,1);renderPfSheet(-1,true);}
-function pfxCur(i,v){if(!UI.editPfx||!UI.editPfx[i])return;UI.editPfx[i].cur=v==="USD"?"USD":"JPY";renderPfSheet(-1,true);}
-function savePf(){
-  const f=UI.editPf; if(!f)return; const out=pfDefault();
-  const fail=m=>{const el=document.getElementById("pfErr");if(el)el.textContent=m;};
-  for(const a of PF_ASSETS){
-    const v=String(f[a.k]||"").trim(); if(v==="")continue;
-    const n=Number(v); if(!isFinite(n)||n<0||n>1e15)return fail(a.name+"は0以上の数字で入れてください");
-    out[a.k]=n;
-  }
-  const xs=[], seen=new Set(PF_ASSETS.map(a=>a.name.toLowerCase()));
-  for(const x of UI.editPfx||[]){
-    const name=String(x.name||"").trim().slice(0,20), v=String(x.amount||"").trim();
-    if(!name&&!v)continue;
-    if(!name)return fail("ほかの資産の名称を入れてください");
-    const n=v===""?0:Number(v); if(!isFinite(n)||n<0||n>1e15)return fail(name+"の金額は0以上の数字で入れてください");
-    if(seen.has(name.toLowerCase()))return fail("「"+name+"」と同じ名前がすでにあります");
-    seen.add(name.toLowerCase());
-    xs.push({id:x.id||(Date.now().toString(36).slice(-6)+Math.random().toString(36).slice(2,8)).replace(/[^a-z0-9]/g,""),slot:x.slot,name,amount:n,cur:x.cur==="USD"?"USD":"JPY"});
-  }
-  DB.pf=out;DB.pfx=pfxClean(xs);pfStylePrune();UI.pfSel=null;saveDB();closeSheet();render();toast("保存しました");refreshPrices(false);
+function openAsset(k){
+  if(PLAN_COINS.includes(k))return openCoinSheet(k,false);
+  if(k==="USDC"||k==="JPY")return openSimpleSheet(k);
+  if(typeof k==="string"&&k[0]==="x")return openCustomSheet(k);
 }
+/* 暗号資産（BTC・ETH・HYPE・NEAR）：保有・平均取得単価・投資額／現物の計画／今買ったら？ */
+function openCoinSheet(k,focusPlan){
+  if(!PLAN_COINS.includes(k))return;
+  const c=DB.pfCost[k], p=DB.plan.find(x=>x.sym===k), m=p?planMigrate(p):null;
+  const cur=p?p.cur:(k==="BTC"?"JPY":"USDC"), base=cur==="JPY"?"JPY":"USD", s=v=>v?String(v):"";
+  UI.editCoin={k,qty:s(+DB.pf[k]||0),avg:s(c&&c.avg),inv:s(c&&c.inv),iCur:c?c.iCur:base,cur,
+    rem:m&&m.rem!=null?s(m.rem):"",rCur:m?(m.rem!=null?m.rCur:planCur(m,"bCur")):base,lot:p?s(p.lot):"",
+    buy:p&&p.lot?String(p.lot):"",buyCur:base,hadPlan:!!p,err:""};
+  renderCoinSheet(false,focusPlan);
+}
+function renderCoinSheet(keep,focusPlan){
+  const f=UI.editCoin; if(!f)return;
+  const sh=document.getElementById("sheet"), top=keep&&sh?sh.scrollTop:0, k=f.k, pu=priceOf(k,"USD"), pj=priceOf(k,"JPY"), YD=[["JPY","円"],["USD","ドル"]];
+  const tog=(field,opts)=>'<div class="curtoggle">'+opts.map(([v,t])=>'<button type="button" class="'+(f[field]===v?"on":"")+'" onclick="coinSet(\''+field+'\',\''+v+'\')">'+t+"</button>").join("")+"</div>";
+  const num=(field,ph)=>'<input type="number" inputmode="decimal" placeholder="'+ph+'" value="'+esc(f[field])+'" oninput="UI.editCoin.'+field+'=this.value;coinCalc()">';
+  let h='<h2>'+k+'<button onclick="closeSheet()">✕</button></h2>'+
+    '<p class="hint" style="margin:-6px 0 0">現在価格 '+(pu!=null?fmtUSD(pu)+(pj!=null?"（"+fmtJPYFloor(pj)+"）":""):"取得中…")+"</p>";
+  h+='<p class="sh3">保有</p>'+
+    '<div class="f"><div class="lbl">保有数量（'+k+'）</div>'+num("qty","0")+"</div>"+
+    '<div class="f"><div class="lbl">平均取得単価（$）</div>'+num("avg","例：70000")+"</div>"+
+    '<div class="f"><div class="lbl">投資額（保有分込み）</div><div class="amtrow">'+num("inv","0")+tog("iCur",YD)+"</div></div>"+
+    '<p id="coinPL" class="preview" style="margin:0"></p>';
+  h+='<p class="sh3" id="coinPlanHead">現物の計画</p>'+
+    '<div class="f"><div class="lbl">買う通貨</div>'+tog("cur",[["JPY","日本円"],["USDC","USDC"]])+"</div>"+
+    '<div class="f"><div class="lbl">残り（これから投資する額）</div><div class="amtrow">'+num("rem","0")+tog("rCur",YD)+"</div></div>"+
+    '<div class="f"><div class="lbl">1回の買付額（'+(f.cur==="JPY"?"円":"USDC")+'）</div>'+num("lot","0")+"</div>"+
+    '<p id="coinPlan" class="preview" style="margin:0"></p>'+
+    (f.hadPlan?'<button type="button" class="linkbtn" style="margin:8px 0 0" onclick="coinClearPlan()">この計画を消す</button>':"");
+  h+='<p class="sh3">今買ったら？</p>'+
+    '<div class="f"><div class="lbl">購入額</div><div class="amtrow">'+num("buy","例：200000")+tog("buyCur",YD)+"</div></div>"+
+    '<div id="coinSim" class="simbox"></div><p id="coinFx" class="hint" style="margin:6px 0 0"></p>';
+  h+='<p id="coinErr" class="errtext" style="margin:12px 0 8px">'+esc(f.err)+'</p><button class="savebtn" onclick="saveCoin()">保存する</button>';
+  openSheet(h); coinCalc();
+  try{ if(sh){ if(focusPlan){const el=document.getElementById("coinPlanHead");if(el&&el.scrollIntoView)el.scrollIntoView({block:"start"});} else sh.scrollTop=top; } }catch(e){}
+}
+function coinSet(field,v){
+  const f=UI.editCoin; if(!f)return;
+  if(field==="cur"){const nb=v==="JPY"?"JPY":"USD"; // まだ数字を入れていない欄だけ、買う通貨に合わせる
+    if(!String(f.rem).trim())f.rCur=nb; if(!String(f.buy).trim())f.buyCur=nb; if(!String(f.inv).trim())f.iCur=nb; f.cur=v==="JPY"?"JPY":"USDC";}
+  else if(field==="iCur"||field==="rCur"||field==="buyCur")f[field]=v==="JPY"?"JPY":"USD";
+  else return;
+  renderCoinSheet(true);
+}
+function coinNums(f){const n=v=>{const t=String(v==null?"":v).trim();if(t==="")return 0;const x=Number(t);return isFinite(x)&&x>=0?x:NaN;};
+  return {qty:n(f.qty),avg:n(f.avg),inv:n(f.inv),rem:n(f.rem),lot:n(f.lot),buy:n(f.buy)};}
+function planShots(c){return !c.ok?"—":c.rem<=0?"完了":c.n>0?c.n+"発":"—";}
+function planEnd(c){return !c.ok?"—":c.rem<=0?"完了":c.n>0?ymLabel(c.end):"—";}
+function coinSim(f){ // 今の入力のまま「購入額」を買ったらどうなるか
+  const N=coinNums(f), k=f.k, pu=priceOf(k,"USD");
+  if(!(N.buy>0)||Object.values(N).some(v=>isNaN(v)))return null;
+  const A=toCur(N.buy,f.buyCur,"USD"), toI=toCur(N.buy,f.buyCur,f.iCur), toR=toCur(N.buy,f.buyCur,f.rCur);
+  if(A==null||pu==null||toI==null||toR==null)return {ok:false};
+  const got=A/pu, qty2=N.qty+got, avg2=N.qty===0?pu:N.avg>0?(N.qty*N.avg+A)/qty2:null;
+  const plan=N.rem>0||N.lot>0, inv2=N.inv+toI, rem2=Math.max(0,N.rem-toR);
+  const c1=planCalc({sym:k,cur:f.cur,rem:N.rem,rCur:f.rCur,invested:N.inv,iCur:f.iCur,lot:N.lot});
+  const c2=planCalc({sym:k,cur:f.cur,rem:rem2,rCur:f.rCur,invested:inv2,iCur:f.iCur,lot:N.lot});
+  return {ok:true,N,pu,got,qty2,avg2,plan,inv2,rem2,c1,c2};
+}
+function coinCalc(){
+  const f=UI.editCoin; if(!f)return; const k=f.k, N=coinNums(f), pu=priceOf(k,"USD"), fx=usdJpy(), base=f.cur==="JPY"?"JPY":"USD";
+  const set=(id,html)=>{const el=document.getElementById(id);if(el)el.innerHTML=html;};
+  let pl="";
+  if(N.qty>0&&pu!=null&&!isNaN(N.avg)){const v=N.qty*pu;pl="評価額 "+fmtUSD(v);
+    if(N.avg>0){const d=v-N.qty*N.avg;pl+=' ・ 損益 <span class="'+(d<0?"r":"g")+'">'+fmtSignUSD(d)+"（"+fmtPct(d/(N.qty*N.avg))+"）</span>";}}
+  set("coinPL",pl);
+  const c=planCalc({sym:k,cur:f.cur,rem:N.rem||0,rCur:f.rCur,invested:N.inv||0,iCur:f.iCur,lot:N.lot||0}), has=N.rem>0||N.lot>0;
+  set("coinPlan",!has?"":!c.ok?"為替レートを取得すると計算します":"進捗 "+Math.round(c.pct*100)+"%・"+esc(planMeta(c,f.cur)));
+  const r=coinSim(f); let sim="";
+  if(r&&!r.ok)sim='<p class="hint">価格・為替レートを取得すると計算します</p>';
+  else if(r){
+    const row=(l,a,b)=>"<span>"+l+"</span><b>"+a+(b!=null?" <i>→</i> "+b:"")+"</b>";
+    sim='<div class="simgrid">'+
+      row("買える数量","+"+fmtQty(+r.got.toFixed(8))+" "+k)+
+      row("平均取得単価",r.N.qty>0?(r.N.avg>0?fmtUSD(r.N.avg):"未入力"):"—",r.avg2!=null?fmtUSD(r.avg2):"平均取得単価を入れると計算")+
+      row("保有数量",fmtQty(r.N.qty),fmtQty(+r.qty2.toFixed(8)))+
+      row("投資額",fmtAmt(r.N.inv,f.iCur),fmtAmt(r.inv2,f.iCur))+
+      (r.plan?row("残り",fmtAmt(r.N.rem,f.rCur),fmtAmt(r.rem2,f.rCur))+
+              row("進捗",r.c1.ok?Math.round(r.c1.pct*100)+"%":"—",r.c2.ok?Math.round(r.c2.pct*100)+"%":"—")+
+              row("あと何回",planShots(r.c1),planShots(r.c2))+row("終わる月",planEnd(r.c1),planEnd(r.c2)):"")+
+      "</div>"+
+      '<button type="button" class="savebtn" style="margin-top:10px;background:var(--card2);color:var(--txt)" onclick="recordBuy()">この購入を記録する</button>'+
+      '<p class="hint" style="margin-top:4px">買ったあとに押すと、保有数量・平均取得単価・投資額'+(r.plan?"・残り":"")+"をこの内容で更新します（"+fmtUSD(r.pu)+"で計算）</p>";
+  }
+  set("coinSim",sim);
+  set("coinFx",(f.iCur!==base||f.rCur!==base||f.buyCur!=="USD")&&fx?"※ 今のレート（$1＝¥"+fx.toFixed(1)+"）で円とドルを換算":"");
+}
+function coinClearPlan(){const f=UI.editCoin;if(!f)return;f.rem="";f.lot="";f.hadPlan=false;renderCoinSheet(true);}
+function roundCur(v,c){return c==="JPY"?Math.round(v):Math.round(v*100)/100;}
+function recordBuy(){
+  const f=UI.editCoin; if(!f)return; const r=coinSim(f);
+  if(!r)return; if(!r.ok)return toast("価格・為替レートを取得してから記録してください");
+  f.qty=String(+r.qty2.toFixed(8)); if(r.avg2!=null)f.avg=String(+r.avg2.toFixed(r.avg2>=100?2:6));
+  f.inv=String(roundCur(r.inv2,f.iCur)); if(r.plan)f.rem=String(roundCur(r.rem2,f.rCur));
+  saveCoin("購入を記録しました");
+}
+function saveCoin(msg){
+  const f=UI.editCoin; if(!f)return; const k=f.k, N=coinNums(f);
+  const fail=m=>{f.err=m;const el=document.getElementById("coinErr");if(el)el.textContent=m;};
+  for(const [key,label] of [["qty","保有数量"],["avg","平均取得単価"],["inv","投資額"],["rem","残り"],["lot","1回の買付額"]])
+    if(isNaN(N[key])||N[key]>1e15)return fail(label+"は0以上の数字で入れてください");
+  DB.pf[k]=N.qty;
+  if(N.avg>0||N.inv>0)DB.pfCost[k]={avg:N.avg,inv:N.inv,iCur:f.iCur==="JPY"?"JPY":"USD"}; else delete DB.pfCost[k];
+  DB.pfCost=pfCostClean(DB.pfCost);
+  DB.plan=DB.plan.filter(x=>x.sym!==k);
+  if(N.rem>0||N.lot>0)DB.plan.push({sym:k,cur:f.cur==="JPY"?"JPY":"USDC",rem:N.rem,rCur:f.rCur==="JPY"?"JPY":"USD",lot:N.lot});
+  UI.pfSel=null;saveDB();closeSheet();render();toast(msg||"保存しました");refreshPrices(false);
+}
+/* USDC・日本円：数量／金額だけ */
+function openSimpleSheet(k){
+  const isJ=k==="JPY", v=+DB.pf[k]||0;
+  UI.editAsset={k,amount:v?String(v):""};
+  openSheet('<h2>'+(isJ?"日本円":"USDC")+'<button onclick="closeSheet()">✕</button></h2>'+
+    '<div class="f"><div class="lbl">'+(isJ?"金額（円）":"保有数量（USDC）")+'</div><input type="number" inputmode="decimal" placeholder="0" value="'+esc(UI.editAsset.amount)+'" oninput="UI.editAsset.amount=this.value"></div>'+
+    '<p id="assetErr" class="errtext" style="margin:0 0 8px"></p><button class="savebtn" onclick="saveSimple()">保存する</button>');
+}
+function saveSimple(){
+  const f=UI.editAsset; if(!f||!f.k)return; const t=String(f.amount||"").trim(), n=t===""?0:Number(t);
+  if(!isFinite(n)||n<0||n>1e15){const el=document.getElementById("assetErr");if(el)el.textContent="0以上の数字で入れてください";return;}
+  DB.pf[f.k]=n;UI.pfSel=null;saveDB();closeSheet();render();toast("保存しました");refreshPrices(false);
+}
+/* 株・投資信託など（手入力）：名称・評価額・通貨 */
+function openCustomSheet(key){
+  const x=key?pfxGet(key):null; if(key&&!x)return;
+  UI.editAsset={key:x?key:null,name:x?x.name:"",amount:x&&x.amount?String(x.amount):"",cur:x?x.cur:"JPY",err:""};
+  renderCustomSheet();
+}
+function renderCustomSheet(){
+  const f=UI.editAsset; if(!f)return;
+  let h='<h2>'+(f.key?"銘柄を編集":"株・投資信託などを追加")+'<button onclick="closeSheet()">✕</button></h2>'+
+    '<div class="f"><div class="lbl">名称</div><input type="text" maxlength="20" placeholder="例：オルカン" value="'+esc(f.name)+'" oninput="UI.editAsset.name=this.value"></div>'+
+    '<div class="f"><div class="lbl">評価額（今いくら分あるか）</div><div class="amtrow"><input type="number" inputmode="decimal" placeholder="0" value="'+esc(f.amount)+'" oninput="UI.editAsset.amount=this.value">'+
+    '<div class="curtoggle">'+[["JPY","円"],["USD","ドル"]].map(([v,t])=>'<button type="button" class="'+(f.cur===v?"on":"")+'" onclick="UI.editAsset.cur=\''+v+'\';renderCustomSheet()">'+t+"</button>").join("")+"</div></div></div>"+
+    '<p id="assetErr" class="errtext" style="margin:0 0 8px">'+esc(f.err)+'</p><button class="savebtn" onclick="saveCustom()">保存する</button>';
+  if(f.key)h+='<button class="savebtn" style="background:transparent;color:#f43f5e;margin-top:8px;border:1px solid rgba(244,63,94,.4)" onclick="deleteCustom()">この銘柄を削除</button>';
+  openSheet(h);
+}
+function saveCustom(){
+  const f=UI.editAsset; if(!f)return; const fail=m=>{f.err=m;const el=document.getElementById("assetErr");if(el)el.textContent=m;};
+  const name=String(f.name||"").trim().slice(0,20), t=String(f.amount||"").trim(), n=t===""?0:Number(t), low=name.toLowerCase(), cur=f.cur==="USD"?"USD":"JPY";
+  if(!name)return fail("名称を入れてください");
+  if(!isFinite(n)||n<0||n>1e15)return fail("金額は0以上の数字で入れてください");
+  if(PF_ASSETS.some(a=>a.name.toLowerCase()===low)||pfxList().some(x=>"x"+x.id!==f.key&&x.name.toLowerCase()===low))return fail("「"+name+"」と同じ名前がすでにあります");
+  if(!f.key&&pfxList().length>=PFX_MAX)return fail("手入力の銘柄は"+PFX_MAX+"個までです");
+  const list=pfxList().map(x=>Object.assign({},x));
+  if(f.key)Object.assign(list.find(z=>"x"+z.id===f.key),{name,amount:n,cur});
+  else list.push({id:(Date.now().toString(36).slice(-6)+Math.random().toString(36).slice(2,8)).replace(/[^a-z0-9]/g,""),slot:-1,name,amount:n,cur});
+  DB.pfx=pfxClean(list);pfStylePrune();UI.pfSel=null;saveDB();closeSheet();render();toast("保存しました");
+}
+function deleteCustom(){const f=UI.editAsset;if(!f||!f.key)return;DB.pfx=pfxClean(pfxList().filter(x=>"x"+x.id!==f.key));pfStylePrune();UI.pfSel=null;saveDB();closeSheet();render();toast("削除しました");}
+
 /* 並び・色の変更：↑↓で並べ替え、色の四角をタップして好きな色に */
 function openPfStyle(){UI.editStyle={order:pfOrderKeys(),colors:Object.assign({},DB.pfStyle.colors)};renderPfStyle(false);}
 function renderPfStyle(keep){
@@ -1574,8 +1719,27 @@ function ymLabel(ym){return (+ym.slice(0,4))+"年"+(+ym.slice(5,7))+"月";}
 function planBase(p){return p.cur==="JPY"?"JPY":"USD";}           // 買う通貨（USDCはドル扱い）
 function planCur(p,k){const v=p[k];return v==="JPY"||v==="USD"?v:planBase(p);} // 残り(rCur)・投資済み(iCur)の通貨（旧：予算 bCur）
 function toCur(v,from,to){if(from===to)return v;const fx=usdJpy();if(!fx)return null;return to==="JPY"?v*fx:v/fx;}
+function pfCostOf(k){const c=DB.pfCost&&DB.pfCost[k];return c||{avg:0,inv:0,iCur:k==="BTC"?"JPY":"USD"};}
+function pfCostClean(v){
+  const out={}; if(!v||typeof v!=="object")return out;
+  PLAN_COINS.forEach(k=>{const c=v[k]; if(!c||typeof c!=="object")return; const a=+c.avg, i=+c.inv;
+    const o={avg:isFinite(a)&&a>0&&a<1e12?a:0,inv:isFinite(i)&&i>0&&i<=1e15?i:0,iCur:c.iCur==="JPY"?"JPY":"USD"}; if(o.avg||o.inv)out[k]=o;});
+  return out;
+}
+function planMoveInvested(){ // 古い計画に入っていた「投資済み」は、銘柄側の「投資額」に移す
+  DB.pfCost=DB.pfCost||{};
+  DB.plan=DB.plan.map(p=>{
+    if(p.invested==null)return p;
+    const c=DB.pfCost[p.sym]; DB.pfCost[p.sym]={avg:c?c.avg:0,inv:Math.max(0,+p.invested||0),iCur:planCur(p,"iCur")};
+    if(!(DB.pfCost[p.sym].avg||DB.pfCost[p.sym].inv))delete DB.pfCost[p.sym];
+    if(p.budget!=null)return p; // 旧形式（予算）は残りの計算にまだ使う
+    const q=Object.assign({},p); delete q.invested; delete q.iCur; return q;
+  });
+  DB.pfCost=pfCostClean(DB.pfCost);
+}
 function planCalc(p){
-  const base=planBase(p), lot=+p.lot||0, inv=toCur(+p.invested||0,planCur(p,"iCur"),base);
+  const base=planBase(p), lot=+p.lot||0, ic=p.invested!=null?{inv:+p.invested||0,iCur:planCur(p,"iCur")}:pfCostOf(p.sym);
+  const inv=toCur(+ic.inv||0,ic.iCur==="JPY"?"JPY":"USD",base);
   let rem=0;
   if(p.rem!=null)rem=toCur(+p.rem||0,planCur(p,"rCur"),base);
   else if(p.budget!=null){const b=toCur(+p.budget||0,planCur(p,"bCur"),base);rem=b==null||inv==null?null:Math.max(0,b-inv);} // 旧形式（予算）
@@ -1584,9 +1748,9 @@ function planCalc(p){
   return {ok:true,budget:total,inv,lot,rem,pct:total>0?inv/total:0,n,end:n>0?addYM(ymNow(),n-1):null};
 }
 function planMigrate(x){ // 旧形式（予算＋投資済み）→ 残り＋投資済み。同じ通貨ならそのまま引き算、円とドルが混ざっていれば今のレートで
-  const iCur=planCur(x,"iCur"), head={sym:x.sym,cur:x.cur}, tail={invested:Math.max(0,+x.invested||0),iCur,lot:Math.max(0,+x.lot||0)};
+  const head={sym:x.sym,cur:x.cur}, inv=x.invested!=null?{invested:Math.max(0,+x.invested||0),iCur:planCur(x,"iCur")}:{}, tail=Object.assign(inv,{lot:Math.max(0,+x.lot||0)});
   if(x.rem!=null)return Object.assign(head,{rem:Math.max(0,+x.rem||0),rCur:planCur(x,"rCur")},tail);
-  const bC=planCur(x,"bCur"), invB=toCur(tail.invested,iCur,bC);
+  const bC=planCur(x,"bCur"), invB=x.invested!=null?toCur(tail.invested,tail.iCur,bC):0;
   if(invB==null)return Object.assign(head,{budget:Math.max(0,+x.budget||0),bCur:bC},tail); // レートがまだ無い → 旧形式のまま（計算は planCalc が対応）
   const r=Math.max(0,(+x.budget||0)-invB);
   return Object.assign(head,{rem:bC==="JPY"?Math.round(r):Math.round(r*100)/100,rCur:bC},tail);
@@ -1603,10 +1767,10 @@ function meterHTML(pct){
 function planCardHTML(){
   const items=PLAN_COINS.map(k=>DB.plan.find(x=>x.sym===k)).filter(Boolean);
   let h='<div class="card"><p class="mid" style="margin:0">現物の計画</p><p class="hint" style="margin:2px 0 6px">残金と進捗（保有分込み）</p>';
-  if(!items.length)h+='<p class="hint" style="margin:6px 0 0">銘柄ごとに、これから投資する残りの額・投資済みの額（保有分込み）・1回の買付額を入れると、進捗とあと何回で終わるかを出します。</p>';
+  if(!items.length)h+='<p class="hint" style="margin:6px 0 0">銘柄ごとに、これから投資する残りの額と1回の買付額を入れると、投資額（保有分込み）に対する進捗とあと何回で終わるかを出します。</p>';
   items.forEach(x=>{
     const c=planCalc(x), meta=planMeta(c,x.cur);
-    h+='<button type="button" class="prow" onclick="openPlanSheet(\''+x.sym+'\')"><span class="top"><span class="nm">'+x.sym+"（"+(x.cur==="JPY"?"日本円":"USDC")+'）</span><span class="pc">'+(c.ok?Math.round(c.pct*100)+"%":"—")+"</span></span>"+
+    h+='<button type="button" class="prow" onclick="openCoinSheet(\''+x.sym+'\',true)"><span class="top"><span class="nm">'+x.sym+"（"+(x.cur==="JPY"?"日本円":"USDC")+'）</span><span class="pc">'+(c.ok?Math.round(c.pct*100)+"%":"—")+"</span></span>"+
        '<span class="meta">'+meta+"</span>"+meterHTML(c.pct)+"</button>";
   });
   if(items.length>1){
@@ -1620,65 +1784,15 @@ function planCardHTML(){
   }
   if(items.length)h+='<div class="pleg"><span><i class="sw" style="background:var(--m-inv)"></i>投資済み</span><span><i class="sw" style="background:var(--m-track)"></i>残り</span></div>'+
      '<p class="hint" style="margin-top:6px">毎月1回の買付で計算・行をタップで編集</p>';
-  if(items.length<PLAN_COINS.length)h+='<button type="button" class="linkbtn" onclick="openPlanSheet()">＋ 計画を追加</button>';
+  if(items.length<PLAN_COINS.length)h+='<button type="button" class="linkbtn" onclick="openPlanChooser()">＋ 計画を追加</button>';
   return h+"</div>";
 }
-function openPlanSheet(sym){
-  const x=sym?DB.plan.find(q=>q.sym===sym):null;
-  const free=PLAN_COINS.filter(k=>!DB.plan.some(q=>q.sym===k));
-  if(!x&&!free.length)return;
-  const s0=x?x.sym:free[0];
-  const c0=x?x.cur:(s0==="BTC"?"JPY":"USDC"), b0=c0==="JPY"?"JPY":"USD", m=x?planMigrate(x):null;
-  UI.editPlan={orig:x?x.sym:null,sym:s0,cur:c0,rCur:m?(m.rem!=null?m.rCur:planCur(m,"bCur")):b0,iCur:m?m.iCur:b0,
-    rem:m&&m.rem?String(m.rem):"",invested:x&&x.invested?String(x.invested):"",lot:x&&x.lot?String(x.lot):"",err:""};
-  renderPlanSheet();
+function openPlanChooser(){
+  const free=PLAN_COINS.filter(k=>!DB.plan.some(p=>p.sym===k));
+  if(!free.length)return; if(free.length===1)return openCoinSheet(free[0],true);
+  openSheet('<h2>計画を追加<button onclick="closeSheet()">✕</button></h2><p class="hint" style="margin:-6px 0 10px">どの銘柄の計画を立てますか？</p><div class="pick">'+
+    free.map(k=>'<button type="button" onclick="openCoinSheet(\''+k+'\',true)">'+k+"</button>").join("")+"</div>");
 }
-function renderPlanSheet(){
-  const f=UI.editPlan; if(!f)return;
-  const free=PLAN_COINS.filter(k=>!DB.plan.some(q=>q.sym===k));
-  const u=f.cur==="JPY"?"円":"USDC";
-  let h='<h2>'+(f.orig?f.orig+"の計画":"計画を追加")+'<button onclick="closeSheet()">✕</button></h2>';
-  if(!f.orig)h+='<div class="f"><div class="lbl">銘柄</div><div class="curtoggle">'+free.map(k=>'<button type="button" class="'+(f.sym===k?"on":"")+'" onclick="UI.editPlan.sym=\''+k+'\';renderPlanSheet()">'+k+"</button>").join("")+"</div></div>";
-  h+='<div class="f"><div class="lbl">買う通貨</div><div class="curtoggle">'+[["JPY","日本円"],["USDC","USDC"]].map(([v,l])=>'<button type="button" class="'+(f.cur===v?"on":"")+'" onclick="setPlanCur(\''+v+'\')">'+l+"</button>").join("")+"</div></div>";
-  // 残り・投資済みは、それぞれ円かドルを選んで入れられる（買う通貨に換算して計算）
-  [["rem","rCur","残り（これから投資する額）"],["invested","iCur","投資済み・保有分込み"]].forEach(([k,ck,l])=>{
-    h+='<div class="f"><div class="lbl">'+l+'</div><div class="amtrow"><input type="number" inputmode="decimal" placeholder="0" value="'+esc(f[k])+'" oninput="UI.editPlan.'+k+'=this.value;updatePlanPreview()">'+
-       '<div class="curtoggle">'+[["JPY","円"],["USD","ドル"]].map(([v,t])=>'<button type="button" class="'+(f[ck]===v?"on":"")+'" onclick="setPlanAmtCur(\''+ck+'\',\''+v+'\')">'+t+"</button>").join("")+"</div></div></div>";
-  });
-  h+='<div class="f"><div class="lbl">1回の買付額（'+u+'）</div><input type="number" inputmode="decimal" placeholder="0" value="'+esc(f.lot)+'" oninput="UI.editPlan.lot=this.value;updatePlanPreview()"></div>';
-  h+='<p id="planPreview" class="preview" style="margin:0 0 4px"></p><p id="planFx" class="hint" style="margin:0 0 10px"></p><p id="planErr" class="errtext" style="margin:0 0 8px">'+esc(f.err)+"</p>";
-  h+='<button class="savebtn" onclick="savePlan()">保存する</button>';
-  if(f.orig)h+='<button class="savebtn" style="background:transparent;color:#f43f5e;margin-top:8px;border:1px solid rgba(244,63,94,.4)" onclick="deletePlan(\''+f.orig+'\')">この計画を削除</button>';
-  openSheet(h); updatePlanPreview();
-}
-function setPlanCur(v){
-  const f=UI.editPlan; if(!f)return; const nb=v==="JPY"?"JPY":"USD";
-  // まだ金額を入れていない欄だけ、買う通貨に合わせて切り替える（入れた数字の単位は勝手に変えない）
-  if(!String(f.rem).trim())f.rCur=nb; if(!String(f.invested).trim())f.iCur=nb;
-  f.cur=v==="JPY"?"JPY":"USDC"; renderPlanSheet();
-}
-function setPlanAmtCur(k,v){const f=UI.editPlan;if(!f||(k!=="rCur"&&k!=="iCur"))return;f[k]=v==="JPY"?"JPY":"USD";renderPlanSheet();}
-function updatePlanPreview(){
-  const el=document.getElementById("planPreview"), fe=document.getElementById("planFx"), f=UI.editPlan; if(!el||!f)return;
-  const c=planCalc(f), fx=usdJpy(), mixed=f.rCur!==planBase(f)||f.iCur!==planBase(f);
-  if(fe)fe.textContent=mixed&&fx?"※ 今のレート（$1＝¥"+fx.toFixed(1)+"）で円とドルを換算":"";
-  if(!(+f.rem>0)&&!(+f.invested>0)){el.textContent="";return;}
-  el.textContent=!c.ok?"為替レートを取得すると計算します":
-    "進捗 "+Math.round(c.pct*100)+"%・"+(c.rem<=0?"残りはありません":"残り "+fmtPlan(c.rem,f.cur)+(c.n?"・あと"+c.n+"発・"+ymLabel(c.end)+"まで":""));
-}
-function savePlan(){
-  const f=UI.editPlan; if(!f)return;
-  const fail=m=>{f.err=m;const el=document.getElementById("planErr");if(el)el.textContent=m;};
-  const nums={};
-  for(const k of ["rem","invested","lot"]){const v=String(f[k]||"").trim();const n=v===""?0:Number(v);if(!isFinite(n)||n<0||n>1e15)return fail("金額は0以上の数字で入れてください");nums[k]=n;}
-  if(!(nums.rem>0)&&!(nums.invested>0))return fail("残りか投資済みの金額を入れてください");
-  if(!PLAN_COINS.includes(f.sym))return fail("銘柄を選んでください");
-  DB.plan=DB.plan.filter(q=>q.sym!==f.orig&&q.sym!==f.sym);
-  const pc=f.cur==="JPY"?"JPY":"USDC";
-  DB.plan.push({sym:f.sym,cur:pc,rem:nums.rem,rCur:f.rCur==="JPY"?"JPY":"USD",invested:nums.invested,iCur:f.iCur==="JPY"?"JPY":"USD",lot:nums.lot});
-  saveDB();closeSheet();render();toast("保存しました");
-}
-function deletePlan(sym){DB.plan=DB.plan.filter(q=>q.sym!==sym);saveDB();closeSheet();render();toast("削除しました");}
 
 /* ============================================================
    通貨・レート入力パネル (ホーム上部)
