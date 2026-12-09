@@ -1544,7 +1544,7 @@ function openCoinSheet(k,focusPlan){
   const cur=p?p.cur:(k==="BTC"?"JPY":"USDC"), base=cur==="JPY"?"JPY":"USD", s=v=>v?String(v):"";
   UI.editCoin={k,qty:s(+DB.pf[k]||0),avg:s(c&&c.avg),inv:s(c&&c.inv),iCur:c?c.iCur:base,cur,
     rem:m&&m.rem!=null?s(m.rem):"",rCur:m?(m.rem!=null?m.rCur:planCur(m,"bCur")):base,lot:p?s(p.lot):"",
-    buy:p&&p.lot?String(p.lot):"",buyCur:base,hadPlan:!!p,err:""};
+    buy:p&&p.lot?String(p.lot):"",buyCur:base,bp:"",hadPlan:!!p,err:""};
   renderCoinSheet(false,focusPlan);
 }
 function renderCoinSheet(keep,focusPlan){
@@ -1566,6 +1566,7 @@ function renderCoinSheet(keep,focusPlan){
     '<p id="coinPlan" class="preview" style="margin:0"></p>'+
     (f.hadPlan?'<button type="button" class="linkbtn" style="margin:8px 0 0" onclick="coinClearPlan()">この計画を消す</button>':"");
   h+='<p class="sh3">今買ったら？</p>'+
+    '<div class="f"><div class="lbl">購入価格（$）</div>'+num("bp",pu!=null?"空欄なら今の価格 "+fmtUSD(pu):"例：75000")+"</div>"+
     '<div class="f"><div class="lbl">購入額</div><div class="amtrow">'+num("buy","例：200000")+tog("buyCur",YD)+"</div></div>"+
     '<div id="coinSim" class="simbox"></div><p id="coinFx" class="hint" style="margin:6px 0 0"></p>';
   h+='<p id="coinErr" class="errtext" style="margin:12px 0 8px">'+esc(f.err)+'</p><button class="savebtn" onclick="saveCoin()">保存する</button>';
@@ -1581,19 +1582,19 @@ function coinSet(field,v){
   renderCoinSheet(true);
 }
 function coinNums(f){const n=v=>{const t=String(v==null?"":v).trim();if(t==="")return 0;const x=Number(t);return isFinite(x)&&x>=0?x:NaN;};
-  return {qty:n(f.qty),avg:n(f.avg),inv:n(f.inv),rem:n(f.rem),lot:n(f.lot),buy:n(f.buy)};}
+  return {qty:n(f.qty),avg:n(f.avg),inv:n(f.inv),rem:n(f.rem),lot:n(f.lot),buy:n(f.buy),bp:n(f.bp)};}
 function planShots(c){return !c.ok?"—":c.rem<=0?"完了":c.n>0?c.n+"発":"—";}
 function planEnd(c){return !c.ok?"—":c.rem<=0?"完了":c.n>0?ymLabel(c.end):"—";}
-function coinSim(f){ // 今の入力のまま「購入額」を買ったらどうなるか
-  const N=coinNums(f), k=f.k, pu=priceOf(k,"USD");
+function coinSim(f){ // 「購入価格」（空欄なら今の価格）で「購入額」を買ったらどうなるか
+  const N=coinNums(f), k=f.k, custom=N.bp>0, pu=custom?N.bp:priceOf(k,"USD");
   if(!(N.buy>0)||Object.values(N).some(v=>isNaN(v)))return null;
   const A=toCur(N.buy,f.buyCur,"USD"), toI=toCur(N.buy,f.buyCur,f.iCur), toR=toCur(N.buy,f.buyCur,f.rCur);
-  if(A==null||pu==null||toI==null||toR==null)return {ok:false};
+  if(A==null||pu==null||toI==null||toR==null)return {ok:false,noPrice:pu==null};
   const got=A/pu, qty2=N.qty+got, avg2=N.qty===0?pu:N.avg>0?(N.qty*N.avg+A)/qty2:null;
   const plan=N.rem>0||N.lot>0, inv2=N.inv+toI, rem2=Math.max(0,N.rem-toR);
   const c1=planCalc({sym:k,cur:f.cur,rem:N.rem,rCur:f.rCur,invested:N.inv,iCur:f.iCur,lot:N.lot});
   const c2=planCalc({sym:k,cur:f.cur,rem:rem2,rCur:f.rCur,invested:inv2,iCur:f.iCur,lot:N.lot});
-  return {ok:true,N,pu,got,qty2,avg2,plan,inv2,rem2,c1,c2};
+  return {ok:true,N,pu,custom,got,qty2,avg2,plan,inv2,rem2,c1,c2};
 }
 function coinCalc(){
   const f=UI.editCoin; if(!f)return; const k=f.k, N=coinNums(f), pu=priceOf(k,"USD"), fx=usdJpy(), base=f.cur==="JPY"?"JPY":"USD";
@@ -1605,10 +1606,11 @@ function coinCalc(){
   const c=planCalc({sym:k,cur:f.cur,rem:N.rem||0,rCur:f.rCur,invested:N.inv||0,iCur:f.iCur,lot:N.lot||0}), has=N.rem>0||N.lot>0;
   set("coinPlan",!has?"":!c.ok?"為替レートを取得すると計算します":"進捗 "+Math.round(c.pct*100)+"%・"+esc(planMeta(c,f.cur)));
   const r=coinSim(f); let sim="";
-  if(r&&!r.ok)sim='<p class="hint">価格・為替レートを取得すると計算します</p>';
+  if(r&&!r.ok)sim='<p class="hint">'+(r.noPrice?"購入価格を入れるか、今の価格を取得すると計算します":"為替レートを取得すると計算します")+"</p>";
   else if(r){
     const row=(l,a,b)=>"<span>"+l+"</span><b>"+a+(b!=null?" <i>→</i> "+b:"")+"</b>";
     sim='<div class="simgrid">'+
+      row("購入価格",fmtUSD(r.pu)+(r.custom?"":"（今）"))+
       row("買える数量","+"+fmtQty(+r.got.toFixed(8))+" "+k)+
       row("平均取得単価",r.N.qty>0?(r.N.avg>0?fmtUSD(r.N.avg):"未入力"):"—",r.avg2!=null?fmtUSD(r.avg2):"平均取得単価を入れると計算")+
       row("保有数量",fmtQty(r.N.qty),fmtQty(+r.qty2.toFixed(8)))+
