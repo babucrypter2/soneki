@@ -235,6 +235,16 @@ body.light{--m-inv:#2a78d6;--m-track:rgba(42,120,214,.16)}
 .pick button{padding:12px 6px;border:1px solid var(--line2);border-radius:12px;font-weight:700;font-size:14px}
 .pick button:active{background:var(--hov)}
 .pick .wide{grid-column:1/-1}
+.txbig{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;margin:2px 0 4px}
+.txgrid{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:6px 10px;font-size:13px;margin-top:10px;background:var(--card2);border-radius:12px;padding:10px 12px}
+.txgrid span{color:var(--sub);font-weight:600;white-space:nowrap}
+.txgrid b{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.txgrid .hd{color:var(--sub);font-size:11.5px;font-weight:700;text-align:right}
+.txgrid .tt{border-top:1px solid var(--line);padding-top:6px}
+.txnote{background:var(--card2);border-radius:12px;padding:10px 12px;margin-top:10px;font-size:13px;line-height:1.55}
+.taxtablerow.on{background:rgba(139,92,246,.14);border-radius:8px}
+.chk{display:flex;align-items:flex-start;gap:10px;padding:8px 0;font-size:14px;font-weight:600;line-height:1.4}
+.chk input{width:20px;height:20px;flex:none;margin:0;accent-color:#8b5cf6}
 .pford{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
 .pford span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:700}
 .pford button{width:40px;height:34px;flex:none;border:1px solid var(--line2);border-radius:10px;color:var(--sub);font-size:15px;font-weight:700}
@@ -469,17 +479,17 @@ function parseCSVImport(text){
     if(c==="\n"&&!inQ){lines.push(buf);buf="";} else buf+=c;
   }
   if(buf)lines.push(buf);
-  const MAX_ROWS=50000, SECTIONS={"年次手入力":"yearly","損益明細":"tx","経費明細":"exp","カテゴリ設定":"cats","設定":"settings","円転明細":"conv","資産":"pf","資産（手入力）":"pfx","現物計画":"plan"};
+  const MAX_ROWS=50000, SECTIONS={"年次手入力":"yearly","損益明細":"tx","経費明細":"exp","カテゴリ設定":"cats","設定":"settings","円転明細":"conv","資産":"pf","資産（手入力）":"pfx","現物計画":"plan","給与・控除":"salary"};
   let section=null,headers=null,truncated=false;
   const txs=[],exps=[],convs=[],cats={},yearly={},settings={},meta={version:0},seen=new Set();
-  let pf=null,plan=null,pfx=null,pfSty=null,pfCost=null;
+  let pf=null,plan=null,pfx=null,pfSty=null,pfCost=null,salary=null;
   const goodRate=s=>{const r=safeParseFloat(s);return (r>=50&&r<=300)?r:null;};
   const idOf=s=>{let id=(typeof s==="string"&&/^[\w-]{1,40}$/.test(s))?s:"";if(!id||seen.has(id))id=uid();seen.add(id);return id;};
   const status=(s,rate)=>(s==="ok"||s==="na"||s==="pending")?s:(rate?"ok":"na");
   for(const rawLine of lines){
     const line=rawLine.trim();
     if(line.startsWith("## ")){section=SECTIONS[line.slice(3).split(",")[0].trim()]||"skip";headers=null;
-      if(section==="pf"&&!pf)pf=pfDefault(); if(section==="plan"&&!plan)plan=[]; if(section==="pfx"&&!pfx)pfx=[]; continue;}
+      if(section==="pf"&&!pf)pf=pfDefault(); if(section==="plan"&&!plan)plan=[]; if(section==="pfx"&&!pfx)pfx=[]; if(section==="salary"&&!salary)salary={}; continue;}
     if(line.startsWith("#")||!line)continue;
     const cols=parseCSVLine(line);
     if(section===null){if(cols[0]==="backup_version")meta.version=parseInt(cols[1],10)||0;continue;}
@@ -493,6 +503,8 @@ function parseCSVImport(text){
         if("avg_usd" in o||"invested" in o){pfCost=pfCost||{};pfCost[o.asset]={avg:safeParseFloat(o.avg_usd)||0,inv:safeParseFloat(o.invested)||0,iCur:o.invested_currency};}}
       continue;
     }
+    if(section==="salary"){if(/^\d{4}$/.test(o.year||""))salary[o.year]={gross:safeParseFloat(o.salary),si:String(o.social_insurance==null?"":o.social_insurance).trim()===""?null:safeParseFloat(o.social_insurance),
+      other:safeParseFloat(o.other_deductions),spouse:o.spouse==="1",kids:o.kids==="1"};continue;}
     if(section==="pfx"){
       if(pfx.length<PFX_MAX*5){const id="r"+pfx.length;pfx.push({id,name:o.name,amount:safeParseFloat(o.amount),cur:o.currency,slot:/^\d$/.test(o.color_slot||"")?+o.color_slot:-1});
         if("color" in o||"order" in o)(pfSty||(pfSty=[])).push({key:"x"+id,color:o.color,order:o.order});}
@@ -543,18 +555,18 @@ function parseCSVImport(text){
     pfSty.forEach(z=>{if(isHex(z.color))colors[z.key]=z.color;const n=String(z.order==null?"":z.order).trim();if(n!==""&&isFinite(+n))ord.push([+n,z.key]);});
     pfStyle=pfStyleClean({order:ord.sort((a,b)=>a[0]-b[0]).map(z=>z[1]),colors});
   }
-  return {txs,exps,convs,cats,yearly,settings,meta,truncated,pf,plan,pfx:pfx&&pfxClean(pfx),pfStyle,pfCost:pfCost&&pfCostClean(pfCost)};
+  return {txs,exps,convs,cats,yearly,settings,meta,truncated,pf,plan,pfx:pfx&&pfxClean(pfx),pfStyle,pfCost:pfCost&&pfCostClean(pfCost),salary:salary&&salaryClean(salary)};
 }
 
 /* ============================================================
    状態
 ============================================================ */
 const LSK={dark:"cl_dark",taxrate:"cl_taxrate",txs:"cl_txs",exps:"cl_exps",convs:"cl_convs",
-  txcats:"cl_txcats",txdetails:"cl_txdetails",expcats:"cl_expcats",expprojs:"cl_expprojs",yearly:"cl_yearly",pf:"cl_pf",pfx:"cl_pfx",pfstyle:"cl_pfstyle",pfhide:"cl_pfhide",pfcost:"cl_pfcost",plan:"cl_plan"};
+  txcats:"cl_txcats",txdetails:"cl_txdetails",expcats:"cl_expcats",expprojs:"cl_expprojs",yearly:"cl_yearly",pf:"cl_pf",pfx:"cl_pfx",pfstyle:"cl_pfstyle",pfhide:"cl_pfhide",pfcost:"cl_pfcost",plan:"cl_plan",salary:"cl_salary"};
 const DEF_TX_CATS=["perp","現物","エアドロ"], DEF_TX_DETAILS=["Hyperliquid","Lighter","Binance"];
 const DEF_EXP_CATS=["エアドロ","ガス","両建て"], DEF_EXP_PROJS=["Hyperliquid","Lighter"];
 
-let DB={dark:true,taxRate:30,txs:[],exps:[],convs:[],txCats:DEF_TX_CATS.slice(),txDetails:DEF_TX_DETAILS.slice(),expCats:DEF_EXP_CATS.slice(),expProjs:DEF_EXP_PROJS.slice(),yearly:{},pf:pfDefault(),pfx:[],pfStyle:{order:null,colors:{}},pfHide:false,pfCost:{},plan:[]};
+let DB={dark:true,taxRate:30,txs:[],exps:[],convs:[],txCats:DEF_TX_CATS.slice(),txDetails:DEF_TX_DETAILS.slice(),expCats:DEF_EXP_CATS.slice(),expProjs:DEF_EXP_PROJS.slice(),yearly:{},pf:pfDefault(),pfx:[],pfStyle:{order:null,colors:{}},pfHide:false,pfCost:{},plan:[],salary:{}};
 let saveError=false;
 function lget(k,def){try{const s=localStorage.getItem(k);return s?JSON.parse(s):def;}catch(e){return def;}}
 function loadDB(){
@@ -570,6 +582,7 @@ function loadDB(){
   DB.pfStyle=pfStyleClean(lget(LSK.pfstyle,null)); pfStylePrune();
   DB.pfHide=lget(LSK.pfhide,false)===true;
   DB.pfCost=pfCostClean(lget(LSK.pfcost,null));
+  DB.salary=salaryClean(lget(LSK.salary,null));
   const pl=lget(LSK.plan,[]); DB.plan=Array.isArray(pl)?pl.filter(x=>x&&PLAN_COINS.includes(x.sym)).map(planMigrate):[];
   planMoveInvested();
 }
@@ -590,6 +603,7 @@ function saveDB(){
     localStorage.setItem(LSK.pfstyle,JSON.stringify(DB.pfStyle));
     localStorage.setItem(LSK.pfhide,JSON.stringify(!!DB.pfHide));
     localStorage.setItem(LSK.pfcost,JSON.stringify(DB.pfCost));
+    localStorage.setItem(LSK.salary,JSON.stringify(DB.salary));
     localStorage.setItem(LSK.plan,JSON.stringify(DB.plan));
     saveError=false;
   }catch(e){
@@ -660,6 +674,60 @@ function yearRows(){
   });
 }
 
+/* ============================================================
+   税金：給与と合わせた総合課税（暗号資産＝雑所得）。所得税は累進＋復興特別所得税2.1%、住民税10%＋均等割。
+   年ごとのルール：2024年分まで／2025年分（令和7年改正）／2026・2027年分（令和8年改正）／2028年分以後
+============================================================ */
+function taxRules(y){
+  const hi=[[2400e4,48e4],[2450e4,32e4],[2500e4,16e4]]; // 2,350万円超は改正なし
+  if(y>=2028)return {kmin:69e4,kiso:[[132e4,99e4],[2350e4,62e4],...hi],spouseInc:62e4};
+  if(y>=2026)return {kmin:74e4,kiso:[[489e4,104e4],[655e4,67e4],[2350e4,62e4],...hi],spouseInc:62e4};
+  if(y===2025)return {kmin:65e4,kiso:[[132e4,95e4],[336e4,88e4],[489e4,68e4],[655e4,63e4],[2350e4,58e4],...hi],spouseInc:58e4};
+  return {kmin:55e4,kiso:[...hi],spouseInc:48e4};
+}
+function kyuyoShotoku(g,y){ // 給与所得（660万円未満は国税庁の表どおり4,000円単位）
+  if(!(g>0))return 0; const R=taxRules(y);
+  const ded=a=>Math.max(R.kmin,a<=1625e3?55e4:a<=18e5?a*.4-1e5:a<=36e5?a*.3+8e4:a<=66e5?a*.2+44e4:a<=85e5?a*.1+110e4:195e4);
+  const a=g<66e5&&g>1625e3?Math.floor(g/4000)*4000:g;
+  return Math.max(0,Math.floor(a-ded(a)));
+}
+function kisoIT(total,y){const t=taxRules(y).kiso.find(([lim])=>total<=lim);return t?t[1]:0;}
+function kisoRT(total){return total<=2400e4?43e4:total<=2450e4?29e4:total<=2500e4?15e4:0;}
+function spouseDed(total,rt){return total<=900e4?(rt?33e4:38e4):total<=950e4?(rt?22e4:26e4):total<=1000e4?(rt?11e4:13e4):0;}
+const IT_BRACKETS=[[195e4,.05,0],[330e4,.10,97500],[695e4,.20,427500],[900e4,.23,636000],[1800e4,.33,1536000],[4000e4,.40,2796000],[Infinity,.45,4796000]];
+function itBracket(taxable){return IT_BRACKETS.find(([lim])=>taxable<=lim);}
+function calcTaxYear(o){ // o: {y,gross,si,other,spouse,kids,misc}
+  const y=o.y, gross=+o.gross||0;
+  let kyuyo=kyuyoShotoku(gross,y);
+  if(o.kids&&gross>850e4)kyuyo=Math.max(0,kyuyo-Math.round((Math.min(gross,1000e4)-850e4)*.1)); // 所得金額調整控除
+  const total=kyuyo+Math.max(0,+o.misc||0), si=Math.max(0,+o.si||0), other=Math.max(0,+o.other||0);
+  // 所得税＋復興特別所得税（100円未満切捨て）
+  const itTaxable=Math.max(0,Math.floor((total-si-other-kisoIT(total,y)-(o.spouse?spouseDed(total,false):0))/1000)*1000);
+  const b=itBracket(itTaxable), itBase=Math.max(0,Math.floor(itTaxable*b[1]-b[2])), it=Math.floor(itBase*1.021/100)*100;
+  // 住民税：所得割10% − 調整控除 ＋ 均等割5,000円（自治体で少し違う）
+  const rtTaxable=Math.max(0,Math.floor((total-si-other-kisoRT(total)-(o.spouse?spouseDed(total,true):0))/1000)*1000);
+  let adj=0;
+  if(total<=2500e4&&rtTaxable>0){const diff=5e4+(o.spouse?(total<=900e4?5e4:total<=950e4?4e4:total<=1000e4?2e4:0):0);
+    adj=rtTaxable<=200e4?Math.min(diff,rtTaxable)*.05:Math.max((diff-(rtTaxable-200e4))*.05,2500);}
+  const rtInc=Math.max(0,Math.floor((rtTaxable*.1-adj)/100)*100), rt=rtInc+(total>0?5000:0);
+  return {kyuyo,total,itTaxable,rate:b[1],it,rtTaxable,rt,sum:it+rt};
+}
+function salaryOf(y){return DB.salary&&DB.salary[y]&&DB.salary[y].gross>0?DB.salary[y]:null;}
+function siEstimate(g){return Math.round(g*.15);}
+function cryptoTaxEstimate(y,misc,sal){ // 仮想通貨の利益で増える税金＝（給与＋仮想通貨）−（給与だけ）
+  const s0=sal||salaryOf(y); if(!s0)return null;
+  const base={y,gross:s0.gross,si:s0.si!=null&&s0.si!==""?s0.si:siEstimate(s0.gross),siEst:!(s0.si!=null&&s0.si!==""),other:s0.other,spouse:!!s0.spouse,kids:!!s0.kids};
+  const w0=calcTaxYear(Object.assign({},base,{misc:0})), w1=calcTaxYear(Object.assign({},base,{misc:Math.max(0,misc||0)}));
+  return {base,w0,w1,extra:w1.sum-w0.sum,itExtra:w1.it-w0.it,rtExtra:w1.rt-w0.rt,misc:Math.max(0,misc||0)};
+}
+function salaryClean(v){
+  const out={}; if(!v||typeof v!=="object")return out;
+  Object.keys(v).forEach(k=>{const y=+k, x=v[k]; if(!(y>=2000&&y<=2100)||!x||typeof x!=="object")return;
+    const g=+x.gross; if(!(isFinite(g)&&g>0&&g<1e11))return;
+    const num=t=>{const n=+t;return isFinite(n)&&n>=0&&n<1e11?n:0;};
+    out[y]={gross:g,si:x.si==null||x.si===""||!isFinite(+x.si)||+x.si<0?null:num(x.si),other:num(x.other),spouse:!!x.spouse,kids:!!x.kids};});
+  return out;
+}
 function computeAll(){
   const isUSD=UI.dispCur==="USD";
   const _yTxs=yTxs(), _yExps=yExps(), _yConvs=yConvs();
@@ -675,7 +743,7 @@ function computeAll(){
   const yForex=_yConvs.reduce((s,c)=>s+(c.usd_jpy_rate-avgRate)*c.amount_usdc,0);
   const yForexUSD=_yConvs.reduce((s,c)=>s+(c.usd_jpy_rate>0?(c.usd_jpy_rate-avgRate)*c.amount_usdc/c.usd_jpy_rate:0),0);
   const taxable=Math.max(0,netJPY+yForex-totalExpJPY);
-  const taxEst=Math.round(taxable*DB.taxRate/100);
+  const taxReal=cryptoTaxEstimate(UI.year,taxable), taxEst=taxReal?taxReal.extra:Math.round(taxable*DB.taxRate/100);
   const pendingTxs=_yTxs.filter(t=>t.rate_status==="pending");
   const convAsTxs=_yConvs.map(c=>{
     const pnlJPY=(c.usd_jpy_rate-avgRate)*c.amount_usdc;
@@ -712,7 +780,7 @@ function computeAll(){
   const projTotals=Object.keys(expByProj).map(proj=>{const it=expByProj[proj];return {proj,total:it.reduce((s,e)=>s+getExpJPY(e),0),totalU:it.reduce((s,e)=>s+getExpUSD(e),0),items:it};}).sort((a,b)=>b.total-a.total);
   const expByMonth=_yExps.reduce((a,e)=>{const k=e.created_at.slice(0,7);(a[k]=a[k]||[]).push(e);return a;},{});
   const sortedExpMK=Object.keys(expByMonth).sort((a,b)=>b.localeCompare(a));
-  return {isUSD,yTxs:_yTxs,yExps:_yExps,yConvs:_yConvs,tProfJPY,tLossJPY,netJPY,netUSD,totalExpJPY,totalExpUSD,usdc,avgRate,yForex,yForexUSD,taxable,taxEst,pendingTxs,allHistTxs,allHistByMonth,sortedMK,monthlyData,chartSeries,catPnl,corruptedExps,catTotals,projTotals,expByMonth,sortedExpMK};
+  return {taxReal,isUSD,yTxs:_yTxs,yExps:_yExps,yConvs:_yConvs,tProfJPY,tLossJPY,netJPY,netUSD,totalExpJPY,totalExpUSD,usdc,avgRate,yForex,yForexUSD,taxable,taxEst,pendingTxs,allHistTxs,allHistByMonth,sortedMK,monthlyData,chartSeries,catPnl,corruptedExps,catTotals,projTotals,expByMonth,sortedExpMK};
 }
 
 /* ============================================================
@@ -724,7 +792,7 @@ function setDispCur(c){UI.dispCur=c;UI.chartSel=-1;UI.yearChartSel=-1;render();}
 
 function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("on");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("on"),2200);}
 function openSheet(html){document.getElementById("sheet").innerHTML=html;document.getElementById("mask").classList.add("on");document.getElementById("sheet").classList.add("on");}
-function closeSheet(){document.getElementById("mask").classList.remove("on");document.getElementById("sheet").classList.remove("on");UI.eTx=UI.eExp=UI.eConv=null;UI.editYear=null;UI.pendingRestore=null;UI.editPf=null;UI.editPfx=null;UI.editStyle=null;UI.editPlan=null;UI.editCoin=null;UI.editAsset=null;}
+function closeSheet(){document.getElementById("mask").classList.remove("on");document.getElementById("sheet").classList.remove("on");UI.eTx=UI.eExp=UI.eConv=null;UI.editYear=null;UI.pendingRestore=null;UI.editPf=null;UI.editPfx=null;UI.editStyle=null;UI.editPlan=null;UI.editCoin=null;UI.editAsset=null;UI.editSalary=null;}
 
 /* ============================================================
    チップ (カテゴリ/詳細/プロジェクト) 共通処理
@@ -1059,7 +1127,7 @@ function exportCSV(){
     const byDate=a=>a.slice().reverse().sort((x,y)=>x.created_at<y.created_at?-1:x.created_at>y.created_at?1:0); // 古い順（同じ日は入力順）
     const yrs=yearRows();
     const L=[["# 📒損益台帳 バックアップ兼取引履歴（全期間）"],["backup_version","2"],["出力日時",nowJST()],
-      ["内容",csvQ("損益 "+DB.txs.length+"件・経費 "+DB.exps.length+"件・円転 "+DB.convs.length+"件・年次の手入力 "+Object.keys(DB.yearly).length+"年分・資産・現物計画・カテゴリ・設定")],
+      ["内容",csvQ("損益 "+DB.txs.length+"件・経費 "+DB.exps.length+"件・円転 "+DB.convs.length+"件・年次の手入力 "+Object.keys(DB.yearly).length+"年分・資産・現物計画・給与・カテゴリ・設定")],
       ["為替レート根拠",csvQ("当日：ExchangeRate-API 市場中間値／過去の日付：Frankfurter（ECB参照レート）（所得税基本通達 法第57条の3関係 3-2）")],[""],
       ["## 年度別サマリー"],["year","source","pl_jpy","exp_jpy","net_jpy","taxable_jpy",csvQ("tax_est_jpy("+DB.taxRate+"%)"),"pl_usd","exp_usd","net_usd"],
       ...yrs.map(r=>[r.y,r.src==="manual"?"手入力":"明細",r2n(r.pl),r2n(r.exp),r2n(r.net),r2n(r.taxable),Math.round(r.taxable*DB.taxRate/100),r2n(r.plU),r2n(r.expU),r2n(r.netU)]),[""],
@@ -1072,6 +1140,8 @@ function exportCSV(){
       ...yk.map(k=>{const m=DB.yearly[k];return [k,+m.pl||0,+m.exp||0,m.taxable==null?"":m.taxable,isValidRate(m.rate)?m.rate:"",csvQ(m.rateSrc||"")];}),[""]);
     const ordK=DB.pfStyle.order?pfOrderKeys():null, ordOf=k=>ordK?ordK.indexOf(k):"", colOf=k=>DB.pfStyle.colors[k]||"";
     const costOf=k=>PLAN_COINS.includes(k)&&DB.pfCost[k]?DB.pfCost[k]:null;
+    const sy=Object.keys(DB.salary).sort();
+    if(sy.length)L.push(["## 給与・控除"],["year","salary","social_insurance","other_deductions","spouse","kids"],...sy.map(k=>{const v=DB.salary[k];return [k,v.gross,v.si==null?"":v.si,v.other||0,v.spouse?1:0,v.kids?1:0];}),[""]);
     L.push(["## 資産"],["asset","quantity","color","order","avg_usd","invested","invested_currency"],
       ...PF_ASSETS.map(a=>{const c=costOf(a.k);return [a.k,+DB.pf[a.k]||0,colOf(a.k),ordOf(a.k),c&&c.avg?c.avg:"",c&&c.inv?c.inv:"",c?c.iCur:""];}),[""]);
     L.push(["## 資産（手入力）"],["name","amount","currency","color","order","color_slot"],...pfxList().map(x=>[csvQ(x.name),+x.amount||0,x.cur,colOf("x"+x.id),ordOf("x"+x.id),x.slot]),[""]);
@@ -1133,7 +1203,7 @@ function openRestoreSheet(){
   h+='<div class="card" style="margin-bottom:10px"><div class="lbl">このファイル</div><p style="margin:2px 0 0;font-size:14px;font-weight:600">'+cnt(r.txs.length,r.exps.length,r.convs.length,Object.keys(r.yearly).length)+"</p>"+
      (ys.length?'<p class="hint" style="margin-top:4px">'+esc(ys[0]+(ys.length>1?"〜"+ys[ys.length-1]:""))+"年のデータ・カテゴリ・設定</p>":"")+"</div>";
   h+='<div class="card" style="margin-bottom:12px"><div class="lbl">今のデータ（置き換わります）</div><p style="margin:2px 0 0;font-size:14px;font-weight:600">'+cnt(DB.txs.length,DB.exps.length,DB.convs.length,Object.keys(DB.yearly).length)+"</p></div>";
-  h+='<p class="hint" style="margin-bottom:12px">ファイルの内容で、取引・経費・円転・年次の手入力・資産・現物計画・カテゴリ・設定をまるごと置き換えます。</p>';
+  h+='<p class="hint" style="margin-bottom:12px">ファイルの内容で、取引・経費・円転・年次の手入力・資産・現物計画・給与・カテゴリ・設定をまるごと置き換えます。</p>';
   h+='<button class="savebtn exp" onclick="doRestore()">置き換えて復元する</button>';
   h+='<button class="savebtn" style="background:var(--card2);margin-top:8px" onclick="closeSheet()">やめる</button>';
   openSheet(h);
@@ -1142,6 +1212,7 @@ function doRestore(){
   const r=UI.pendingRestore; if(!r)return;
   DB.txs=r.txs.slice().reverse(); DB.exps=r.exps.slice().reverse(); DB.convs=r.convs.slice().reverse();
   DB.yearly=r.yearly;
+  if(r.salary)DB.salary=r.salary;
   if(r.pf)DB.pf=r.pf; if(r.pfx)DB.pfx=r.pfx; if(r.pfStyle)DB.pfStyle=r.pfStyle; if(r.pfCost)DB.pfCost=r.pfCost; if(r.plan){DB.plan=r.plan;planMoveInvested();} pfStylePrune();
   if(r.cats.tx_cats)DB.txCats=r.cats.tx_cats; if(r.cats.tx_details)DB.txDetails=r.cats.tx_details;
   if(r.cats.exp_cats)DB.expCats=r.cats.exp_cats; if(r.cats.exp_projs)DB.expProjs=r.cats.exp_projs;
@@ -1153,7 +1224,7 @@ function doRestore(){
   backfillRates(); backfillYearRates();
   setTimeout(()=>{UI.importMsg=null;render();},5000);
 }
-function handleDeleteAll(){DB.txs=[];DB.exps=[];DB.convs=[];DB.yearly={};DB.pf=pfDefault();DB.pfx=[];DB.pfStyle={order:null,colors:{}};DB.pfCost={};DB.plan=[];UI.pfSel=null;UI.confirmDelete=false;saveDB();render();toast("削除しました");}
+function handleDeleteAll(){DB.txs=[];DB.exps=[];DB.convs=[];DB.yearly={};DB.pf=pfDefault();DB.pfx=[];DB.pfStyle={order:null,colors:{}};DB.pfCost={};DB.plan=[];DB.salary={};UI.pfSel=null;UI.confirmDelete=false;saveDB();render();toast("削除しました");}
 function toggleDark(){DB.dark=!DB.dark;saveDB();applyTheme();render();}
 function applyTheme(){document.body.classList.toggle("light",!DB.dark);const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",DB.dark?"#030712":"#f3f4f6");}
 
@@ -1164,7 +1235,7 @@ const SEC_CHECKS=[
  {id:"memo",icon:"📝",title:"iPhoneのメモ・写真・連絡先は読めない",verdict:"✅ 完全に遮断済み",detail:"Webアプリは iOS の WebKit サンドボックス内で動作します。カメラ・連絡先・写真・メモ等の API をこのアプリは一切呼び出していません。",code:"// 使用しているAPI（全リスト）\nlocalStorage, fetch('open.er-api.com'), fetch('api.frankfurter.dev'),\nfetch('api.coingecko.com'), URL.createObjectURL, FileReader\n\n// 以下は存在しない\nnavigator.contacts  // 連絡先 → 0件\nnavigator.camera    // カメラ  → 0件\nnavigator.geolocation // 位置情報 → 0件"},
  {id:"virus",icon:"🦠",title:"ウイルス・マルウェアの侵入はないか",verdict:"✅ 侵入経路なし",detail:"eval・new Function はコード全体で0件。外部のスクリプト（CDN等）は一切読み込みません。CSP で通信先を為替APIの2つと価格API（CoinGecko）に限定しているため、万一不正なコードが紛れ込んでも他のサーバーへデータを送れません。",code:"default-src 'none'  // 原則すべてブロック\nconnect-src open.er-api.com api.frankfurter.dev\n            api.coingecko.com\n// 通信できるのは為替と価格のAPIだけ\n\neval → 0件\n外部スクリプト → 0件"},
  {id:"api",icon:"🌐",title:"為替・価格APIは安全か・個人情報を送っていないか",verdict:"✅ GETのみ。個人情報送信なし",detail:"外部通信は為替レートと仮想通貨の価格の取得のみ（当日: open.er-api.com／過去の日付: api.frankfurter.dev／価格: api.coingecko.com）。GET リクエストに body はなく、保有数量などの個人情報は送りません。50〜300円の範囲外レートは自動排除します。",code:"async function getRate() {\n  const res = await fetch('https://open.er-api.com/v6/latest/USD');\n  const rate = data?.rates?.JPY;\n  if (rate < 50 || rate > 300) return null;\n}"},
- {id:"wallet",icon:"👛",title:"ウォレットを勝手に操作されないか",verdict:"✅ ウォレットAPIが存在しない",detail:"MetaMask・WalletConnect等のウォレット接続APIを一切実装していません。秘密鍵・シードフレーズの入力欄もありません。",code:"// localStorageに保存するキー（全リスト）\ncl_dark, cl_taxrate, cl_txs, cl_exps, cl_convs,\ncl_txcats, cl_txdetails, cl_expcats, cl_expprojs,\ncl_yearly, cl_pf・cl_pfx・cl_pfcost（保有資産・平均取得単価）, cl_pfstyle, cl_pfhide, cl_plan, cl_prices\n// → 秘密鍵・ウォレットアドレスは一切保存しない"},
+ {id:"wallet",icon:"👛",title:"ウォレットを勝手に操作されないか",verdict:"✅ ウォレットAPIが存在しない",detail:"MetaMask・WalletConnect等のウォレット接続APIを一切実装していません。秘密鍵・シードフレーズの入力欄もありません。",code:"// localStorageに保存するキー（全リスト）\ncl_dark, cl_taxrate, cl_txs, cl_exps, cl_convs,\ncl_txcats, cl_txdetails, cl_expcats, cl_expprojs,\ncl_yearly, cl_pf・cl_pfx・cl_pfcost（保有資産・平均取得単価）, cl_pfstyle, cl_pfhide, cl_plan, cl_prices, cl_salary（給与年収・控除）\n// → 秘密鍵・ウォレットアドレスは一切保存しない"},
  {id:"personal",icon:"🪪",title:"個人情報が抜き取られないか",verdict:"✅ 入力欄・送信処理が存在しない",detail:"氏名・住所・電話番号・メールアドレス等の入力欄はありません。入力できるのは金額・日付・カテゴリ・メモのみです。",code:"currency_type / profit / loss / category\nmemo（最大200文字） / created_at（日付）\n// → 氏名・住所・マイナンバー等 → 0件"},
  {id:"payment",icon:"💳",title:"Appleで勝手に課金・決済されないか",verdict:"✅ 課金システムが存在しない",detail:"App Store課金・In-App Purchase・Apple PayのAPIを一切実装していません。",code:"StoreKit       → 0件\nwindow.ApplePay→ 0件\nPaymentRequest → 0件"},
  {id:"password",icon:"🔑",title:"パスワード・Appleアカウントが盗まれないか",verdict:"✅ パスワード取得の手段が存在しない",detail:"iOSのWebKitはキーチェーンへのJSアクセスを完全にブロックしています。パスワード入力欄も存在しません。",code:"type=\"number\"  // 金額入力\ntype=\"date\"    // 日付入力\ntype=\"file\"    // CSVインポート用\n// type=\"password\" → 0件"},
@@ -1881,7 +1952,7 @@ function renderHome(){
   }else{
     const netDisp=isUSD?c.netUSD+c.yForexUSD:c.netJPY;
     h+='<div class="card"><div class="between" style="align-items:flex-start"><div><div class="lbl">年間純利益</div><p class="big '+(netDisp>=0?"g":"r")+'">'+(isUSD?fmtUSDFloor(c.netUSD+c.yForexUSD):fmtJPYFloor(c.netJPY))+'</p><p class="alt">'+(isUSD?fmtJPYFloor(c.netJPY):fmtUSDFloor(c.netUSD+c.yForexUSD))+'</p></div>'+
-       '<div style="text-align:right"><div class="lbl">推定税額 ('+DB.taxRate+'%)</div><p class="mid r" style="font-size:18px">'+fmtJPYFloor(c.taxEst)+"</p></div></div></div>";
+       '<div style="text-align:right"><div class="lbl">'+(c.taxReal?"推定税額（給与込み）":"推定税額 ("+DB.taxRate+"%)")+'</div><p class="mid r" style="font-size:18px">'+fmtJPYFloor(c.taxEst)+"</p></div></div></div>";
     h+='<div class="card"><div class="lbl">経費合計</div><p class="mid o" style="font-size:18px">'+(isUSD?fmtUSDFloor(c.totalExpUSD):fmtJPYFloor(c.totalExpJPY))+'</p><p class="alt">'+(isUSD?fmtJPYFloor(c.totalExpJPY):fmtUSDFloor(c.totalExpUSD))+"</p></div>";
     h+='<div class="card" style="border-left:3px solid var(--violet)"><div class="lbl">課税所得</div><p class="mid p" style="font-size:18px">'+fmtJPYFloor(c.taxable)+'</p><p class="hint">純利益 − 経費</p></div>';
   }
@@ -2047,27 +2118,92 @@ function renderTax(){
   });
   h+='<div class="divline between"><span class="mid" style="font-size:14.5px">課税所得</span><span class="p mid" style="font-size:14.5px">'+fmtJPY(c.taxable)+"</span></div></div>";
 
-  h+='<div class="card"><p class="mid" style="font-size:15px;margin:0 0 8px">推定税額</p>'+
-     '<div style="background:var(--card2);border-radius:12px;padding:10px;margin-bottom:8px"><p style="font-size:12.5px;font-weight:600;margin:0 0 3px">📐 計算方法</p>'+
-     '<p class="hint">推定税額 ＝ 課税所得 × <span class="am" style="font-weight:700">'+DB.taxRate+'%</span>（固定税率）</p>'+
-     '<p class="hint">暗号資産取引では所得税＋住民税を合わせると概ね30%前後になることが多いため、デフォルトを30%に設定しています。</p></div>'+
-     '<div class="between" style="font-size:14.5px;margin-bottom:6px"><span class="hint">適用税率</span><span class="am" style="font-weight:700">'+DB.taxRate+'%</span></div>'+
-     '<div class="divline between"><span class="mid" style="font-size:15.5px">推定税額</span><span class="r" style="font-size:20px;font-weight:700">'+fmtJPYFloor(c.taxEst)+"</span></div>";
-  h+='<div style="border:1px solid var(--line2);border-radius:12px;padding:10px;margin-top:8px"><p style="font-size:12.5px;font-weight:600;margin:0 0 6px">税率を手動変更</p>';
-  if(!UI.editingRate)h+='<button style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;padding:6px 11px;border-radius:9px;background:var(--card2)" onclick="UI.editingRate=true;UI.rateInput=String(DB.taxRate);render()">現在 '+DB.taxRate+"% → 変更する</button>";
-  else h+='<div style="display:flex;align-items:center;gap:8px"><input type="number" style="width:70px;text-align:center;padding:6px" value="'+esc(UI.rateInput)+'" oninput="UI.rateInput=this.value"><span style="font-weight:700">%</span>'+
-     '<button style="font-size:12.5px;padding:6px 11px;border-radius:9px;background:var(--green);color:#fff;font-weight:700" onclick="commitRate()">確定</button>'+
-     '<button style="font-size:12.5px;padding:6px 9px;border-radius:9px;background:var(--card2)" onclick="UI.editingRate=false;render()">✕</button></div>';
-  h+='</div><p class="hint" style="margin-top:8px">※ 簡易計算。復興特別所得税・各種控除等は含みません。実際は税理士にご確認ください。</p></div>';
+  h+=taxCardHTML(c);
 
-  h+='<div class="card"><p style="font-size:12.5px;font-weight:700;margin:0 0 6px">参考：所得税 累進税率テーブル</p>';
-  [[0,1950000,"5%","15%"],[1950000,3300000,"10%","20%"],[3300000,6950000,"20%","30%"],[6950000,9000000,"23%","33%"],[9000000,18000000,"33%","43%"],[18000000,40000000,"40%","50%"],[40000000,Infinity,"45%","55%"]].forEach(([lo,hi,it,total])=>{
-    h+='<div class="taxtablerow"><span class="hint">'+fmtJPYFloor(lo)+" 〜 "+(hi===Infinity?"∞":fmtJPYFloor(hi))+'</span><div style="display:flex;gap:10px"><span class="hint">所得税 '+it+'</span><span style="font-weight:700">合計 '+total+"</span></div></div>";
-  });
-  h+='<p class="hint">※ 合計＝所得税＋住民税10%</p></div>';
+  const myTaxable=c.taxReal?c.taxReal.w1.itTaxable:null;
+  h+='<div class="card"><p style="font-size:12.5px;font-weight:700;margin:0 0 6px">参考：所得税の税率（課税所得ごと）</p>';
+  let lo=0; IT_BRACKETS.forEach(([hi,r])=>{
+    const on=myTaxable!=null&&myTaxable>lo&&myTaxable<=hi||(myTaxable===0&&lo===0);
+    const man=v=>v?(v/1e4).toLocaleString("ja-JP")+"万":"0";
+    h+='<div class="taxtablerow'+(on?" on":"")+'"><span class="hint">'+man(lo)+" 〜 "+(hi===Infinity?"":man(hi)+"円")+'</span><div style="display:flex;gap:10px"><span class="hint">所得税 '+Math.round(r*100)+'%</span><span style="font-weight:700">合計 約'+(r*102.1+10).toFixed(1)+"%</span></div></div>";
+    lo=hi;});
+  h+='<p class="hint">※ 課税所得＝年収ではなく、給与所得控除・社会保険料・基礎控除などを引いたあとの金額。合計＝所得税＋復興特別所得税（所得税の2.1%）＋住民税10%'+(myTaxable!=null?"。色つきの行があなたの区分":"")+"</p></div>";
   h+="</div>";
   document.getElementById("v-tax").innerHTML=h;
 }
+function taxCardHTML(c){
+  const y=UI.year, t=c.taxReal;
+  let h='<div class="card"><div class="between" style="align-items:center;margin-bottom:6px"><p class="mid" style="font-size:15px;margin:0">'+y+'年 推定税額</p>'+
+    '<button type="button" class="linkbtn" style="margin:0;width:auto;padding:7px 12px;font-size:13px" onclick="openSalarySheet()">'+(t?"給与・控除を変更":"給与を入力")+"</button></div>";
+  if(!t){
+    h+='<p class="hint" style="margin:0 0 10px">今年の給与年収を入れると、給与と合わせた累進税率（5〜45%）・復興特別所得税・住民税で、仮想通貨の利益にかかる税金を計算します。</p>'+
+      '<div class="between" style="font-size:14.5px;margin-bottom:6px"><span class="hint">今は固定税率で概算</span><span class="am" style="font-weight:700">'+DB.taxRate+'%</span></div>'+
+      '<div class="divline between"><span class="mid" style="font-size:15.5px">推定税額</span><span class="r" style="font-size:20px;font-weight:700">'+fmtJPYFloor(c.taxEst)+"</span></div>";
+    h+='<div style="border:1px solid var(--line2);border-radius:12px;padding:10px;margin-top:8px"><p style="font-size:12.5px;font-weight:600;margin:0 0 6px">固定税率を変更</p>';
+    if(!UI.editingRate)h+='<button style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;padding:6px 11px;border-radius:9px;background:var(--card2)" onclick="UI.editingRate=true;UI.rateInput=String(DB.taxRate);render()">現在 '+DB.taxRate+"% → 変更する</button>";
+    else h+='<div style="display:flex;align-items:center;gap:8px"><input type="number" style="width:70px;text-align:center;padding:6px" value="'+esc(UI.rateInput)+'" oninput="UI.rateInput=this.value"><span style="font-weight:700">%</span>'+
+      '<button style="font-size:12.5px;padding:6px 11px;border-radius:9px;background:var(--green);color:#fff;font-weight:700" onclick="commitRate()">確定</button>'+
+      '<button style="font-size:12.5px;padding:6px 9px;border-radius:9px;background:var(--card2)" onclick="UI.editingRate=false;render()">✕</button></div>';
+    return h+"</div></div>";
+  }
+  const w0=t.w0, w1=t.w1, eff=t.misc>0?t.extra/t.misc:0, pct=r=>Math.round(r*100)+"%";
+  h+='<p class="hint" style="margin:0">仮想通貨の利益で増える税金（目安）</p><p class="txbig r">'+fmtJPYFloor(t.extra)+"</p>"+
+    '<p style="font-size:13px;margin:0">所得税（復興税込み） <b>'+fmtJPYFloor(t.itExtra)+"</b> ・ 住民税 <b>"+fmtJPYFloor(t.rtExtra)+"</b></p>"+
+    '<p class="hint" style="margin-top:2px">利益 '+fmtJPYFloor(t.misc)+" に対して 実効 "+(eff*100).toFixed(1)+"%</p>";
+  const up=w1.rate>w0.rate;
+  h+='<div class="txnote">課税所得 <b>'+fmtJPYFloor(w1.itTaxable)+"</b> → 所得税 <b>"+pct(w1.rate)+"</b> の区分<br>"+
+    (up?"給与だけなら "+pct(w0.rate)+" の区分。仮想通貨の利益で <b>"+pct(w1.rate)+"</b> に上がります<br>":"")+
+    '<span class="hint">この区分で増える分の税率：所得税'+pct(w1.rate)+"＋復興税＋住民税10% ≒ 約"+(w1.rate*102.1+10).toFixed(1)+"%</span></div>";
+  const row=(l,a,b,cls)=>'<span'+(cls?' class="'+cls+'"':"")+">"+l+"</span><b"+(cls?' class="'+cls+'"':"")+">"+a+"</b><b"+(cls?' class="'+cls+'"':"")+">"+b+"</b>";
+  h+='<div class="txgrid"><span></span><span class="hd">給与だけ</span><span class="hd">＋仮想通貨</span>'+
+    row("合計所得",fmtJPYFloor(w0.total),fmtJPYFloor(w1.total))+row("課税所得",fmtJPYFloor(w0.itTaxable),fmtJPYFloor(w1.itTaxable))+
+    row("所得税",fmtJPYFloor(w0.it),fmtJPYFloor(w1.it))+row("住民税",fmtJPYFloor(w0.rt),fmtJPYFloor(w1.rt))+
+    row("合計",fmtJPYFloor(w0.sum),fmtJPYFloor(w1.sum),"tt")+"</div>";
+  const b=t.base;
+  h+='<p class="hint" style="margin-top:8px">入力：給与年収 '+fmtJPYFloor(b.gross)+" ・ 社会保険料 "+fmtJPYFloor(b.si)+(b.siEst?"（年収×15%で推定）":"")+(b.other?" ・ その他の控除 "+fmtJPYFloor(b.other):"")+(b.spouse?" ・ 配偶者控除":"")+(b.kids?" ・ 23歳未満の子":"")+"</p>"+
+    '<p class="hint" style="margin-top:4px">※ 給与の所得税は年末調整ずみの前提。所得税の増加分は確定申告（翌年3月15日まで）、住民税は翌年6月から。'+
+    (t.misc>0&&t.misc<=20e4?"給与以外の所得が20万円以下なら所得税の確定申告は不要（住民税の申告は必要）。":"")+
+    "住宅ローン控除・ふるさと納税は含みません。"+(y>=2028?"2028年以降は暗号資産が分離課税（20.315%）になる見込みです。":"")+"目安なので、最終的には税務署か税理士に確認してください。</p>";
+  return h+"</div>";
+}
+function openSalarySheet(){
+  const y=UI.year, s=DB.salary[y]||{}, v=x=>x!=null&&x!==""&&+x?String(x):"";
+  UI.editSalary={y,gross:v(s.gross),si:v(s.si),other:v(s.other),spouse:!!s.spouse,kids:!!s.kids,err:""};
+  renderSalarySheet();
+}
+function renderSalarySheet(){
+  const f=UI.editSalary; if(!f)return; const R=taxRules(f.y), lim=R.spouseInc+R.kmin;
+  const num=(k,ph)=>'<input type="number" inputmode="numeric" placeholder="'+ph+'" value="'+esc(f[k])+'" oninput="UI.editSalary.'+k+'=this.value;salaryPreview()">';
+  openSheet('<h2>'+f.y+'年の給与と控除<button onclick="closeSheet()">✕</button></h2>'+
+    '<div class="f"><div class="lbl">給与年収（額面）</div>'+num("gross","例：6000000")+'<p class="hint" style="margin-top:3px">源泉徴収票の「支払金額」。年の途中なら見込みでOK</p></div>'+
+    '<div class="f"><div class="lbl">社会保険料</div>'+num("si","空欄なら年収×15%で推定")+'<p class="hint" style="margin-top:3px">源泉徴収票の「社会保険料等の金額」</p></div>'+
+    '<div class="f"><div class="lbl">その他の所得控除</div>'+num("other","0")+'<p class="hint" style="margin-top:3px">扶養控除・生命保険料・iDeCo・医療費などの合計（基礎控除と配偶者控除は自動で計算）</p></div>'+
+    '<label class="chk"><input type="checkbox"'+(f.spouse?" checked":"")+' onchange="UI.editSalary.spouse=this.checked;salaryPreview()"><span>配偶者控除を受けている<br><small class="hint">配偶者の給与年収が'+fmtJPYFloor(lim)+'以下。利益で所得が900万円を超えると控除が減ります</small></span></label>'+
+    '<label class="chk"><input type="checkbox"'+(f.kids?" checked":"")+' onchange="UI.editSalary.kids=this.checked;salaryPreview()"><span>23歳未満の子どもを扶養している<br><small class="hint">給与年収が850万円を超えると所得金額調整控除（最大15万円）</small></span></label>'+
+    '<p id="salPrev" class="preview" style="margin:6px 0 4px"></p>'+
+    '<p id="salErr" class="errtext" style="margin:6px 0 8px">'+esc(f.err)+'</p><button class="savebtn" onclick="saveSalary()">保存する</button>'+
+    (DB.salary[f.y]?'<button class="savebtn" style="background:transparent;color:#f43f5e;margin-top:8px;border:1px solid rgba(244,63,94,.4)" onclick="deleteSalary()">この年の給与を消す（固定税率に戻す）</button>':""));
+  salaryPreview();
+}
+function salaryInput(f){
+  const n=v=>{const t=String(v==null?"":v).trim();if(t==="")return null;const x=Number(t);return isFinite(x)&&x>=0&&x<1e11?x:NaN;};
+  return {gross:n(f.gross),si:n(f.si),other:n(f.other),spouse:!!f.spouse,kids:!!f.kids};
+}
+function salaryPreview(){
+  const f=UI.editSalary, el=document.getElementById("salPrev"); if(!f||!el)return;
+  const x=salaryInput(f); if(!(x.gross>0)||[x.si,x.other].some(v=>Number.isNaN(v))){el.textContent="";return;}
+  const misc=UI.year===f.y?computeAll().taxable:0, t=cryptoTaxEstimate(f.y,misc,{gross:x.gross,si:x.si,other:x.other||0,spouse:x.spouse,kids:x.kids});
+  el.textContent="仮想通貨の利益で増える税金 "+fmtJPYFloor(t.extra)+"（所得税 "+fmtJPYFloor(t.itExtra)+"・住民税 "+fmtJPYFloor(t.rtExtra)+"）";
+}
+function saveSalary(){
+  const f=UI.editSalary; if(!f)return; const x=salaryInput(f);
+  const fail=m=>{f.err=m;const el=document.getElementById("salErr");if(el)el.textContent=m;};
+  if(!(x.gross>0))return fail("給与年収を入れてください");
+  if([x.si,x.other].some(v=>Number.isNaN(v)))return fail("金額は0以上の数字で入れてください");
+  DB.salary[f.y]={gross:x.gross,si:x.si,other:x.other||0,spouse:x.spouse,kids:x.kids};
+  saveDB();closeSheet();render();toast("保存しました");
+}
+function deleteSalary(){const f=UI.editSalary;if(!f)return;delete DB.salary[f.y];saveDB();closeSheet();render();toast("削除しました");}
 function commitRate(){
   const v=parseFloat(UI.rateInput);
   if(!isNaN(v)&&v>0&&v<=100){DB.taxRate=v;saveDB();}
@@ -2154,7 +2290,7 @@ function renderSettings(){
   if(!UI.confirmDelete)h+='<button class="savebtn" style="background:transparent;border:1px solid rgba(244,63,94,.5);color:var(--red)" onclick="UI.confirmDelete=true;render()">全データを削除する</button>';
   else h+='<div style="background:rgba(244,63,94,.15);border:1px solid rgba(244,63,94,.4);border-radius:12px;padding:12px">'+
      '<p class="r" style="text-align:center;font-weight:700;font-size:14.5px;margin:0 0 6px">⚠️ 本当に削除しますか？</p>'+
-     '<p class="hint" style="text-align:center;margin-bottom:10px">損益 '+DB.txs.length+"件・経費 "+DB.exps.length+"件・円転 "+DB.convs.length+"件・年次の手入力 "+Object.keys(DB.yearly).length+'年分・資産と現物計画がすべて削除されます</p>'+
+     '<p class="hint" style="text-align:center;margin-bottom:10px">損益 '+DB.txs.length+"件・経費 "+DB.exps.length+"件・円転 "+DB.convs.length+"件・年次の手入力 "+Object.keys(DB.yearly).length+'年分・資産と現物計画・給与の入力がすべて削除されます</p>'+
      '<div class="row2"><button class="savebtn" style="background:var(--card2)" onclick="UI.confirmDelete=false;render()">キャンセル</button>'+
      '<button class="savebtn" style="background:var(--red)" onclick="handleDeleteAll()">削除する</button></div></div>';
   h+="</div>";
